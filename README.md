@@ -11,7 +11,7 @@ Stack: Next.js 16 (App Router) + TypeScript + Tailwind, Supabase (Auth + Postgre
 ### 1. Supabase
 1. Creá un proyecto gratis en https://supabase.com.
 2. **SQL Editor** → pegá y ejecutá, en orden, los archivos de `supabase/migrations/`
-   (`0001_profiles.sql`, `0002_propfirms_cuentas.sql`, …).
+   (`0001_profiles.sql`, `0002_propfirms_cuentas.sql`, `0003_journal.sql`, …).
 3. **Authentication → Users → Add user**: creá tu usuario (email + contraseña, marcá "Auto confirm").
 4. **Authentication → Sign In / Providers → Email**: desactivá **Allow new users to sign up**.
    Así nadie más puede registrarse.
@@ -39,5 +39,10 @@ de entorno (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`).
 - `src/lib/instruments.ts`: instrumentos y monedas cuyas noticias los afectan.
 - `src/app/propfirms`: prop firms, sus planes y las reglas de challenge y fondeada.
 - `src/app/cuentas`: cuentas por plan, con filtros por firm, etapa y estado.
+- `src/app/journal`: journal con filtros por firm, etapa, cuenta y fechas; import del CSV
+  "Orders" de Tradovate y notas por trade.
+- `src/lib/tradovate.ts`: parseo del CSV y armado de trades (de posición 0 a 0), P&L por
+  valor del punto de cada contrato.
+- `src/lib/journal.ts`: consultas, resumen y día de sesión de CME (arranca 18:00 NY).
 - `src/lib/propfirms.ts`: tipos, lista de reglas (`RULE_FIELDS`) y consultas.
 - `supabase/migrations`: esquema de la base con Row Level Security.
