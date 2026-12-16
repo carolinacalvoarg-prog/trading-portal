@@ -15,6 +15,12 @@ export function Nav() {
         <Link href="/" className="font-semibold">
           Trading Portal
         </Link>
+        <Link href="/cuentas" className="text-zinc-400 hover:text-zinc-100">
+          Cuentas
+        </Link>
+        <Link href="/propfirms" className="text-zinc-400 hover:text-zinc-100">
+          Prop firms
+        </Link>
         <Link href="/preferencias" className="text-zinc-400 hover:text-zinc-100">
           Preferencias
         </Link>

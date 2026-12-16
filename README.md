@@ -10,7 +10,8 @@ Stack: Next.js 16 (App Router) + TypeScript + Tailwind, Supabase (Auth + Postgre
 
 ### 1. Supabase
 1. Creá un proyecto gratis en https://supabase.com.
-2. **SQL Editor** → pegá y ejecutá `supabase/migrations/0001_profiles.sql`.
+2. **SQL Editor** → pegá y ejecutá, en orden, los archivos de `supabase/migrations/`
+   (`0001_profiles.sql`, `0002_propfirms_cuentas.sql`, …).
 3. **Authentication → Users → Add user**: creá tu usuario (email + contraseña, marcá "Auto confirm").
 4. **Authentication → Sign In / Providers → Email**: desactivá **Allow new users to sign up**.
    Así nadie más puede registrarse.
@@ -36,4 +37,7 @@ de entorno (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`).
 - `src/lib/forexfactory.ts`: descarga del export JSON semanal, cacheado 15 minutos en el servidor.
 - `src/lib/calendar.ts`: parseo, filtro por moneda/impacto y agrupado por día en tu zona horaria.
 - `src/lib/instruments.ts`: instrumentos y monedas cuyas noticias los afectan.
+- `src/app/propfirms`: prop firms, sus planes y las reglas de challenge y fondeada.
+- `src/app/cuentas`: cuentas por plan, con filtros por firm, etapa y estado.
+- `src/lib/propfirms.ts`: tipos, lista de reglas (`RULE_FIELDS`) y consultas.
 - `supabase/migrations`: esquema de la base con Row Level Security.

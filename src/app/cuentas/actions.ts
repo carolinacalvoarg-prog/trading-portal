@@ -1,0 +1,95 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import type { FormState } from "@/components/action-form";
+import { isUuid, num, text } from "@/lib/form";
+import { STAGE_LABEL, STATUS_LABEL } from "@/lib/propfirms";
+import { getUser } from "@/lib/supabase/server";
+
+const SESSION_ERROR = { error: "Sesión vencida. Volvé a ingresar." };
+
+function accountFields(fd: FormData) {
+  const stage = text(fd, "stage") ?? "challenge";
+  const status = text(fd, "status") ?? "active";
+  return {
+    plan_id: text(fd, "plan_id"),
+    stage,
+    status,
+    account_number: text(fd, "account_number"),
+    nickname: text(fd, "nickname"),
+    start_date: text(fd, "start_date"),
+    starting_balance: num(fd, "starting_balance"),
+    notes: text(fd, "notes"),
+  };
+}
+
+type Fields = ReturnType<typeof accountFields>;
+
+async function validate(fields: Fields) {
+  const { supabase, user } = await getUser();
+  if (!user) return { error: SESSION_ERROR.error };
+  if (!isUuid(fields.plan_id)) return { error: "Elegí el plan de la cuenta." };
+  if (!fields.account_number) return { error: "Poné el número de cuenta." };
+  if (!(fields.stage in STAGE_LABEL)) return { error: "Etapa inválida." };
+  if (!(fields.status in STATUS_LABEL)) return { error: "Estado inválido." };
+  if (fields.start_date && !/^\d{4}-\d{2}-\d{2}$/.test(fields.start_date)) {
+    return { error: "Fecha de inicio inválida." };
+  }
+  if (fields.starting_balance != null && !(fields.starting_balance > 0)) {
+    return { error: "El saldo inicial tiene que ser un número mayor a 0." };
+  }
+
+  // Sin saldo inicial, usa el tamaño del plan.
+  const { data: plan } = await supabase
+    .from("plans")
+    .select("account_size")
+    .eq("id", fields.plan_id)
+    .maybeSingle();
+  if (!plan) return { error: "Elegí el plan de la cuenta." };
+
+  return {
+    supabase,
+    row: {
+      ...fields,
+      start_date: fields.start_date ?? undefined,
+      starting_balance: fields.starting_balance ?? Number(plan.account_size),
+    },
+  };
+}
+
+function saveError(code?: string): FormState {
+  if (code === "23505") return { error: "Ya tenés una cuenta con ese número." };
+  return { error: "No se pudo guardar. Probá de nuevo." };
+}
+
+export async function createAccount(_prev: FormState, fd: FormData): Promise<FormState> {
+  const v = await validate(accountFields(fd));
+  if ("error" in v) return { error: v.error };
+  const { error } = await v.supabase.from("accounts").insert(v.row);
+  if (error) return saveError(error.code);
+  revalidatePath("/cuentas", "layout");
+  return { ok: true };
+}
+
+export async function updateAccount(
+  id: string,
+  _prev: FormState,
+  fd: FormData,
+): Promise<FormState> {
+  const v = await validate(accountFields(fd));
+  if ("error" in v) return { error: v.error };
+  const { error } = await v.supabase.from("accounts").update(v.row).eq("id", id);
+  if (error) return saveError(error.code);
+  revalidatePath("/cuentas", "layout");
+  return { ok: true };
+}
+
+export async function deleteAccount(id: string): Promise<FormState> {
+  const { supabase, user } = await getUser();
+  if (!user) return SESSION_ERROR;
+  const { error } = await supabase.from("accounts").delete().eq("id", id);
+  if (error) return { error: "No se pudo borrar. Probá de nuevo." };
+  revalidatePath("/cuentas", "layout");
+  redirect("/cuentas");
+}
