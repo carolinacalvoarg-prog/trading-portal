@@ -1,0 +1,61 @@
+import { Suspense } from "react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ActionForm, DeleteButton } from "@/components/action-form";
+import { isUuid } from "@/lib/form";
+import { listAccounts, listFirms, listPlans } from "@/lib/propfirms";
+import { Nav } from "../../nav";
+import { AccountFields } from "../account-fields";
+import { deleteAccount, updateAccount } from "../actions";
+
+async function AccountEditor({ params }: { params: Promise<{ accountId: string }> }) {
+  const { accountId } = await params;
+  if (!isUuid(accountId)) notFound();
+  const [firms, plans, accounts] = await Promise.all([listFirms(), listPlans(), listAccounts()]);
+  const account = accounts.find((a) => a.id === accountId);
+  if (!account) notFound();
+  const plan = plans.find((p) => p.id === account.plan_id);
+  const firm = firms.find((f) => f.id === plan?.firm_id);
+
+  return (
+    <>
+      <div>
+        <Link href="/cuentas" className="text-sm text-zinc-500 hover:text-zinc-300">
+          ← Cuentas
+        </Link>
+        <h1 className="text-2xl font-semibold">
+          <span className="font-mono">{account.account_number}</span>
+          {account.nickname && <span className="text-zinc-400"> · {account.nickname}</span>}
+        </h1>
+        {firm && plan && (
+          <Link href={`/propfirms/${firm.id}/${plan.id}`} className="text-sm text-sky-400">
+            Ver reglas de {firm.name} · {plan.name}
+          </Link>
+        )}
+      </div>
+      <ActionForm action={updateAccount.bind(null, account.id)}>
+        <AccountFields firms={firms} plans={plans} account={account} />
+      </ActionForm>
+      <div className="border-t border-zinc-800 pt-4">
+        <DeleteButton
+          action={deleteAccount.bind(null, account.id)}
+          label="Borrar cuenta"
+          confirmText={`¿Borrar la cuenta ${account.account_number}?`}
+        />
+      </div>
+    </>
+  );
+}
+
+export default function AccountPage({ params }: PageProps<"/cuentas/[accountId]">) {
+  return (
+    <>
+      <Nav />
+      <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-6">
+        <Suspense fallback={<p className="text-zinc-600">Cargando…</p>}>
+          <AccountEditor params={params} />
+        </Suspense>
+      </main>
+    </>
+  );
+}
