@@ -1,0 +1,31 @@
+import { DEFAULT_INSTRUMENTS } from "./instruments";
+import { getUser } from "./supabase/server";
+
+export type Impact = "Low" | "Medium" | "High";
+
+export type Profile = {
+  country: string;
+  timezone: string;
+  instruments: string[];
+  min_impact: Impact;
+};
+
+export const DEFAULT_PROFILE: Profile = {
+  country: "AR",
+  timezone: "America/Argentina/Buenos_Aires",
+  instruments: DEFAULT_INSTRUMENTS,
+  min_impact: "Medium",
+};
+
+export async function getProfile() {
+  const { supabase, user } = await getUser();
+  if (!user) return { user: null, profile: DEFAULT_PROFILE };
+
+  const { data } = await supabase
+    .from("profiles")
+    .select("country, timezone, instruments, min_impact")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  return { user, profile: (data as Profile | null) ?? DEFAULT_PROFILE };
+}
