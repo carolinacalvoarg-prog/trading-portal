@@ -1,8 +1,8 @@
 # Trading Portal
 
 Portal personal de herramientas de trading: login privado, preferencias
-(país, zona horaria, instrumentos, impacto mínimo) y, en el paso 2, un
-calendario económico de ForexFactory ya filtrado y en tu zona horaria.
+(país, zona horaria, instrumentos, impacto mínimo) y un calendario
+económico de ForexFactory ya filtrado por tus instrumentos y en tu zona horaria.
 
 Stack: Next.js 16 (App Router) + TypeScript + Tailwind, Supabase (Auth + Postgres), Vercel.
 
@@ -32,5 +32,8 @@ de entorno (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`).
 - `src/proxy.ts`: refresca la sesión y redirige a `/login` si no hay usuario.
 - `src/app/login`: formulario y server actions de login/logout.
 - `src/app/preferencias`: formulario de preferencias (guarda en `public.profiles`).
+- `src/app/calendar-view.tsx`: calendario semanal (filtros por instrumento extra e impacto vía querystring).
+- `src/lib/forexfactory.ts`: descarga del export JSON semanal, cacheado 15 minutos en el servidor.
+- `src/lib/calendar.ts`: parseo, filtro por moneda/impacto y agrupado por día en tu zona horaria.
 - `src/lib/instruments.ts`: instrumentos y monedas cuyas noticias los afectan.
 - `supabase/migrations`: esquema de la base con Row Level Security.
