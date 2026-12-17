@@ -356,3 +356,72 @@ function round(n: number, d: number) {
   const f = 10 ** d;
   return Math.round(n * f) / f;
 }
+
+/**
+ * Tabla de trades cerrados (Wall Street Funded y plataformas parecidas), pegada desde la web.
+ * Cada trade empieza con un Ticket (UUID); la dirección suele venir en otra línea y la tabla
+ * puede repetir títulos o traer texto de paginación, así que se lee por tokens.
+ */
+export function looksLikeClosedTrades(text: string): boolean {
+  const head = text.slice(0, 2000);
+  return /Ticket/i.test(head) && /(Direcci[oó]n|Direction)/i.test(head) && /(Hora de apertura|Open Time)/i.test(head);
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** "17-12-2026, 15:45:49" (día-mes-año) → ISO UTC. */
+function dmyToUtc(value: string, timeZone: string): string | null {
+  const m = value.trim().match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}),?\s+(\d{1,2}:\d{2}(?::\d{2})?)$/);
+  if (!m) return null;
+  return zonedToUtc(`${m[2]}/${m[1]}/${m[3]} ${m[4]}`, timeZone);
+}
+
+export function parseClosedTrades(
+  text: string,
+  timeZone: string,
+): { trades: Trade[]; skipped: number; error?: string } {
+  const tokens = text
+    .split(/[\t\r\n]+/)
+    .map((t) => t.trim())
+    .filter((t) => t !== "");
+  const trades: Trade[] = [];
+  let skipped = 0;
+  for (let i = 0; i < tokens.length; i++) {
+    if (!UUID.test(tokens[i])) continue;
+    // Ticket, Símbolo, Dirección, SL, TP, apertura, precio, cierre, precio, duración, lotes, comisiones, P&L
+    const t = tokens.slice(i, i + 13);
+    const [ticket, symbol, dir, , , openAt, openPx, closeAt, closePx, , lots, fees, pnlRaw] = t;
+    const direction = dir?.toUpperCase() === "BUY" ? "long" : dir?.toUpperCase() === "SELL" ? "short" : null;
+    const opened = openAt ? dmyToUtc(openAt, timeZone) : null;
+    const closed = closeAt ? dmyToUtc(closeAt, timeZone) : null;
+    const entry = number(openPx ?? "");
+    const exit = number(closePx ?? "");
+    const qty = number(lots ?? "");
+    const pnl = number((pnlRaw ?? "").replace(/\$/g, "")) - (number((fees ?? "0").replace(/\$/g, "")) || 0);
+    if (t.length < 13 || !direction || !opened || !closed || !(entry > 0) || !(exit > 0) || !(qty > 0) || !Number.isFinite(pnl)) {
+      skipped++;
+      continue;
+    }
+    const { contract, product } = splitSymbol(symbol);
+    const points = direction === "long" ? exit - entry : entry - exit;
+    trades.push({
+      trade_key: `t:${ticket.toLowerCase()}`,
+      contract,
+      product,
+      direction,
+      qty,
+      entry_price: round(entry, 6),
+      exit_price: round(exit, 6),
+      opened_at: opened,
+      closed_at: closed,
+      points: round(points, 6),
+      pnl: round(pnl, 2),
+      fills_count: 2,
+    });
+    i += 12;
+  }
+  if (trades.length === 0) {
+    return { trades, skipped, error: "No encontré trades cerrados en la tabla pegada." };
+  }
+  return { trades, skipped };
+}

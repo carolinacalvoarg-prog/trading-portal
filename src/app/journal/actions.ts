@@ -4,7 +4,13 @@ import { revalidatePath } from "next/cache";
 import { num, text } from "@/lib/form";
 import { getUser } from "@/lib/supabase/server";
 import { isValidTimeZone } from "@/lib/timezones";
-import { buildTrades, parseOrders, type Fill } from "@/lib/tradovate";
+import {
+  buildTrades,
+  looksLikeClosedTrades,
+  parseClosedTrades,
+  parseOrders,
+  type Fill,
+} from "@/lib/tradovate";
 
 export type ImportState = {
   error?: string;
@@ -39,7 +45,47 @@ export async function importOrders(_prev: ImportState, fd: FormData): Promise<Im
     return { error: "Zona horaria inválida." };
   }
 
-  const parsed = parseOrders(hasFile ? await file.text() : pasted, timeZone);
+  const source = hasFile ? await file.text() : pasted;
+  const chosenId = String(fd.get("account_id") ?? "");
+
+  // Tabla de trades ya cerrados (Wall Street Funded y similares): se guardan tal cual.
+  if (looksLikeClosedTrades(source)) {
+    if (!chosenId) return { error: "Esta tabla no dice de qué cuenta es: elegí la cuenta en el formulario." };
+    const { data: acc } = await supabase
+      .from("accounts")
+      .select("id, account_number")
+      .eq("id", chosenId)
+      .maybeSingle();
+    if (!acc) return { error: "Elegí una cuenta válida." };
+    const closed = parseClosedTrades(source, timeZone);
+    if (closed.error) return { error: closed.error };
+    const keys = closed.trades.map((t) => t.trade_key);
+    const { data: existing } = await supabase
+      .from("trades")
+      .select("trade_key")
+      .eq("account_id", acc.id)
+      .in("trade_key", keys);
+    const { error } = await supabase
+      .from("trades")
+      .upsert(
+        closed.trades.map((t) => ({ ...t, account_id: acc.id })),
+        { onConflict: "account_id,trade_key" },
+      );
+    if (error) return { error: "No se pudieron guardar los trades. Probá de nuevo." };
+    revalidatePath("/journal", "layout");
+    return {
+      result: {
+        fillsInFile: closed.trades.length,
+        newFills: closed.trades.length - (existing?.length ?? 0),
+        trades: closed.trades.length,
+        accounts: [acc.account_number],
+        unknownAccounts: [],
+        openPositions: [],
+      },
+    };
+  }
+
+  const parsed = parseOrders(source, timeZone);
   if (parsed.error) return { error: parsed.error };
   if (parsed.fills.length === 0) return { error: "No encontré órdenes ejecutadas." };
 
@@ -48,7 +94,7 @@ export async function importOrders(_prev: ImportState, fd: FormData): Promise<Im
   const numberById = new Map((accounts ?? []).map((a) => [a.id as string, a.account_number as string]));
 
   // Cuenta elegida en el formulario: obligatoria si el origen no trae la cuenta (Volumetrica).
-  const chosen = String(fd.get("account_id") ?? "");
+  const chosen = chosenId;
   if (chosen && !numberById.has(chosen)) return { error: "Elegí una cuenta válida." };
   if (!chosen && parsed.fills.some((f) => !f.account_number)) {
     return { error: "Esta lista no dice de qué cuenta es: elegí la cuenta en el formulario." };
@@ -109,7 +155,10 @@ export async function importOrders(_prev: ImportState, fd: FormData): Promise<Im
       .from("trades")
       .select("id, trade_key")
       .eq("account_id", accountId);
-    const stale = (existing ?? []).filter((t) => !keys.has(t.trade_key)).map((t) => t.id);
+    // Los trades importados ya cerrados (clave "t:") no salen de órdenes: no se tocan.
+    const stale = (existing ?? [])
+      .filter((t) => !keys.has(t.trade_key) && !t.trade_key.startsWith("t:"))
+      .map((t) => t.id);
     if (stale.length) await supabase.from("trades").delete().in("id", stale);
     tradeCount += trades.length;
   }
