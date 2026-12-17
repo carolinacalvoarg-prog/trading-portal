@@ -20,7 +20,9 @@ export type AccountRow = Account & {
   firmName: string;
   planName: string;
   balance: number;
+  /** Resultado del trading (antes de retiros). */
   pnl: number;
+  withdrawn: number;
 };
 
 type Column = {
@@ -86,7 +88,13 @@ const COLUMNS: Column[] = [
     cell: (a) => (
       <div className="flex flex-col items-end">
         <Money value={a.balance} />
-        <span className="text-xs text-zinc-500">de {formatUsd(a.starting_balance)}</span>
+        <span className="text-xs text-zinc-500">
+          {a.withdrawn > 0 ? (
+            <span className="text-violet-400">retirado {formatUsd(a.withdrawn)}</span>
+          ) : (
+            <>de {formatUsd(a.starting_balance)}</>
+          )}
+        </span>
       </div>
     ),
   },

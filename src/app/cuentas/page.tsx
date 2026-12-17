@@ -10,7 +10,7 @@ import {
   type AccountStatus,
   type Stage,
 } from "@/lib/propfirms";
-import { accountBalance, pnlByAccount } from "@/lib/journal";
+import { accountBalance, listPayouts, pnlByAccount, sumByAccount } from "@/lib/journal";
 import { Nav } from "../nav";
 import { AccountFields } from "./account-fields";
 import { AccountsTable } from "./accounts-table";
@@ -64,7 +64,9 @@ async function Accounts({ searchParams }: { searchParams: Promise<Search> }) {
     );
   });
 
-  const pnl = await pnlByAccount(filtered.map((a) => a.id));
+  const ids = filtered.map((a) => a.id);
+  const [pnl, payouts] = await Promise.all([pnlByAccount(ids), listPayouts(ids)]);
+  const withdrawn = sumByAccount(payouts);
 
   const url = (over: Record<string, string>) => {
     const q = new URLSearchParams(
@@ -141,13 +143,15 @@ async function Accounts({ searchParams }: { searchParams: Promise<Search> }) {
             filtered
               .filter((a) => planById.get(a.plan_id)?.firm_id === f.id)
               .map((a) => {
-                const balance = accountBalance(a, pnl);
+                const balance = accountBalance(a, pnl, withdrawn);
+                const out = withdrawn.get(a.id) ?? 0;
                 return {
                   ...a,
                   firmName: f.name,
                   planName: planById.get(a.plan_id)?.name ?? "",
                   balance,
-                  pnl: balance - a.starting_balance,
+                  pnl: balance + out - a.starting_balance,
+                  withdrawn: out,
                 };
               }),
           )}

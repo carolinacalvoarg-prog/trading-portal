@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { AutoSubmitForm } from "@/components/auto-submit-form";
 import { Badge, inputClass } from "@/components/fields";
-import { listTrades, sessionDate, summarize, type TradeRow } from "@/lib/journal";
+import { listPayouts, listTrades, sessionDate, summarize, type Payout, type TradeRow } from "@/lib/journal";
 import { getProfile } from "@/lib/profile";
 import {
   STAGE_LABEL,
@@ -71,10 +71,11 @@ async function Journal({ searchParams }: { searchParams: Promise<Search> }) {
     );
   }
 
-  const allTrades = (await listTrades(visibleAccounts.map((a) => a.id))).filter((t) => {
-    const d = sessionDate(t.closed_at);
-    return (!from || d >= from) && (!to || d <= to);
-  });
+  const visibleIds = visibleAccounts.map((a) => a.id);
+  const inRange = (d: string) => (!from || d >= from) && (!to || d <= to);
+  const [tradesRaw, payoutsRaw] = await Promise.all([listTrades(visibleIds), listPayouts(visibleIds)]);
+  const allTrades = tradesRaw.filter((t) => inRange(sessionDate(t.closed_at)));
+  const allPayouts = payoutsRaw.filter((p) => inRange(p.paid_on));
 
   // Mes del calendario: el pedido, o el del último trade, o el actual.
   const monthParam = str(params.month);
@@ -85,6 +86,7 @@ async function Journal({ searchParams }: { searchParams: Promise<Search> }) {
       : sessionDate(new Date().toISOString()).slice(0, 7);
   const trades =
     view === "cal" ? allTrades.filter((t) => sessionDate(t.closed_at).startsWith(month)) : allTrades;
+  const payouts = view === "cal" ? allPayouts.filter((p) => p.paid_on.startsWith(month)) : allPayouts;
 
   const current = { firm, stage, account, from, to, view: view === "cal" ? "cal" : "", month: view === "cal" ? month : "" };
   const hrefFor = (over: Record<string, string>) => {
@@ -101,6 +103,9 @@ async function Journal({ searchParams }: { searchParams: Promise<Search> }) {
     const d = sessionDate(t.closed_at);
     byDay.set(d, [...(byDay.get(d) ?? []), t]);
   }
+  const payoutsByDay = new Map<string, Payout[]>();
+  for (const p of payouts) payoutsByDay.set(p.paid_on, [...(payoutsByDay.get(p.paid_on) ?? []), p]);
+  const days = [...new Set([...byDay.keys(), ...payoutsByDay.keys()])].sort().reverse();
 
   const time = new Intl.DateTimeFormat("es-AR", {
     timeZone: profile.timezone,
@@ -187,16 +192,34 @@ async function Journal({ searchParams }: { searchParams: Promise<Search> }) {
       </div>
 
       {view === "cal" ? (
-        <JournalCalendar trades={trades} month={month} hrefFor={hrefFor} />
-      ) : trades.length === 0 ? (
+        <JournalCalendar trades={trades} payouts={payouts} month={month} hrefFor={hrefFor} />
+      ) : days.length === 0 ? (
         <p className="text-sm text-zinc-500">No hay trades con estos filtros.</p>
       ) : (
-        [...byDay.entries()].map(([day, ts]) => (
+        days.map((day) => {
+          const ts = byDay.get(day) ?? [];
+          return (
           <section key={day} className="flex flex-col gap-2">
             <h2 className="flex justify-between font-medium capitalize">
               <span>{dayLabel(day)}</span>
-              <Pnl value={ts.reduce((a, t) => a + t.pnl, 0)} />
+              {ts.length > 0 && <Pnl value={ts.reduce((a, t) => a + t.pnl, 0)} />}
             </h2>
+            {(payoutsByDay.get(day) ?? []).map((p) => {
+              const a = accountById.get(p.account_id);
+              return (
+                <Link
+                  key={p.id}
+                  href={`/cuentas/${p.account_id}`}
+                  className="flex flex-wrap items-center gap-3 rounded-lg border border-violet-800 bg-violet-950/40 px-3 py-2 text-sm hover:bg-violet-950/70"
+                >
+                  <span className="font-medium text-violet-300">Retiro</span>
+                  <span className="text-zinc-400">{a?.nickname ?? a?.account_number}</span>
+                  {p.notes && <span className="text-zinc-500">{p.notes}</span>}
+                  <span className="ml-auto font-medium tabular-nums text-violet-300">{formatUsd(p.amount)}</span>
+                </Link>
+              );
+            })}
+            {ts.length > 0 && (
             <div className="overflow-x-auto rounded-lg border border-zinc-800">
               <table className="w-full text-sm">
                 <thead className="text-left text-xs text-zinc-500">
@@ -248,8 +271,10 @@ async function Journal({ searchParams }: { searchParams: Promise<Search> }) {
                 </tbody>
               </table>
             </div>
+            )}
           </section>
-        ))
+          );
+        })
       )}
     </>
   );
