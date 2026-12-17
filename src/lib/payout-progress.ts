@@ -4,6 +4,7 @@ export type PayoutRules = {
   min_trading_days: number | null;
   min_profitable_days: number | null;
   min_day_profit: number | null;
+  payout_buffer: number | null;
 };
 
 export type DaysProgress = {
@@ -13,6 +14,8 @@ export type DaysProgress = {
   criterion: string;
   /** Último retiro: se cuenta desde el día siguiente. Null = desde el primer trade. */
   since: string | null;
+  /** Cuánto falta para el colchón (0 si ya está). Null si el plan no pide colchón. */
+  bufferLeft: number | null;
 };
 
 /**
@@ -25,11 +28,17 @@ export function payoutDaysProgress(
   trades: { closed_at: string; pnl: number }[],
   rules: PayoutRules | undefined,
   lastPayout: string | null,
+  balance: number,
+  startingBalance: number,
 ): DaysProgress | null {
   if (!rules) return null;
+  const buffer = rules.payout_buffer != null ? Number(rules.payout_buffer) : null;
+  const bufferLeft = buffer != null && buffer > 0 ? Math.max(0, startingBalance + buffer - balance) : null;
   const winning = rules.min_profitable_days != null && rules.min_profitable_days > 0;
   const required = winning ? rules.min_profitable_days! : (rules.min_trading_days ?? 0);
-  if (!(required > 0)) return null;
+  if (!(required > 0)) {
+    return bufferLeft == null ? null : { done: 0, required: 0, criterion: "", since: lastPayout, bufferLeft };
+  }
 
   const byDay = new Map<string, number>();
   for (const t of trades) {
@@ -46,5 +55,5 @@ export function payoutDaysProgress(
       ? `días con US$ ${min} o más de ganancia`
       : "días ganadores"
     : "días operados";
-  return { done, required, criterion, since: lastPayout };
+  return { done, required, criterion, since: lastPayout, bufferLeft };
 }

@@ -75,7 +75,7 @@ async function Accounts({ searchParams }: { searchParams: Promise<Search> }) {
     listTrades(funded.map((a) => a.id)),
     supabase
       .from("plan_rules")
-      .select("plan_id, min_trading_days, min_profitable_days, min_day_profit")
+      .select("plan_id, min_trading_days, min_profitable_days, min_day_profit, payout_buffer")
       .eq("stage", "funded")
       .in("plan_id", [...new Set(funded.map((a) => a.plan_id))]),
   ]);
@@ -177,6 +177,8 @@ async function Accounts({ searchParams }: { searchParams: Promise<Search> }) {
                           fundedTrades.filter((t) => t.account_id === a.id),
                           rulesByPlan.get(a.plan_id),
                           lastPayout.get(a.id) ?? null,
+                          balance,
+                          a.starting_balance,
                         )
                       : null,
                 };
