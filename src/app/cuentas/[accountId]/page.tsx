@@ -7,9 +7,18 @@ import { listAccounts, listFirms, listPlans } from "@/lib/propfirms";
 import { Nav } from "../../nav";
 import { AccountFields } from "../account-fields";
 import { Field, inputClass } from "@/components/fields";
-import { accountBalance, pnlByAccount } from "@/lib/journal";
+import { accountBalance, listPayouts, pnlByAccount, sumByAccount } from "@/lib/journal";
 import { formatUsd } from "@/lib/propfirms";
-import { clearAccountTrades, deleteAccount, setBalance, updateAccount } from "../actions";
+import {
+  addPayout,
+  clearAccountTrades,
+  deleteAccount,
+  deletePayout,
+  setBalance,
+  updateAccount,
+} from "../actions";
+
+const dateLabel = new Intl.DateTimeFormat("es-AR", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
 
 async function AccountEditor({ params }: { params: Promise<{ accountId: string }> }) {
   const { accountId } = await params;
@@ -19,9 +28,10 @@ async function AccountEditor({ params }: { params: Promise<{ accountId: string }
   if (!account) notFound();
   const plan = plans.find((p) => p.id === account.plan_id);
   const firm = firms.find((f) => f.id === plan?.firm_id);
-  const pnl = await pnlByAccount([account.id]);
-  const balance = accountBalance(account, pnl);
-  const computed = account.starting_balance + (pnl.get(account.id) ?? 0);
+  const [pnl, payouts] = await Promise.all([pnlByAccount([account.id]), listPayouts([account.id])]);
+  const withdrawn = sumByAccount(payouts);
+  const balance = accountBalance(account, pnl, withdrawn);
+  const computed = account.starting_balance + (pnl.get(account.id) ?? 0) - (withdrawn.get(account.id) ?? 0);
 
   return (
     <>
@@ -45,7 +55,7 @@ async function AccountEditor({ params }: { params: Promise<{ accountId: string }
       <section className="flex flex-col gap-3 rounded-lg border border-zinc-800 p-4">
         <h2 className="font-medium">Saldo</h2>
         <p className="text-sm text-zinc-400">
-          Calculado: {formatUsd(computed)} (inicial + P&L de los trades)
+          Calculado: {formatUsd(computed)} (inicial + P&L de los trades − retiros)
           {account.balance_adjustment !== 0 && <> · ajuste manual {formatUsd(account.balance_adjustment)}</>}.
           Si no coincide con la plataforma, poné el saldo real: la diferencia queda como ajuste y los trades
           nuevos se suman encima. Vacío vuelve al calculado.
@@ -60,6 +70,39 @@ async function AccountEditor({ params }: { params: Promise<{ accountId: string }
             />
           </Field>
         </ActionForm>
+      </section>
+      <section className="flex flex-col gap-3 rounded-lg border border-zinc-800 p-4">
+        <h2 className="font-medium">Retiros</h2>
+        {payouts.length > 0 && (
+          <ul className="divide-y divide-zinc-800 rounded-md border border-zinc-800 text-sm">
+            {payouts.map((p) => (
+              <li key={p.id} className="flex flex-wrap items-center gap-3 p-2">
+                <span className="tabular-nums text-zinc-400">{dateLabel.format(new Date(`${p.paid_on}T12:00:00Z`))}</span>
+                <span className="font-medium tabular-nums text-violet-400">{formatUsd(p.amount)}</span>
+                {p.notes && <span className="text-zinc-500">{p.notes}</span>}
+                <span className="ml-auto">
+                  <DeleteButton
+                    action={deletePayout.bind(null, p.id)}
+                    label="Borrar"
+                    confirmText={`¿Borrar el retiro de ${formatUsd(p.amount)}?`}
+                  />
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <ActionForm action={addPayout.bind(null, account.id)} submitLabel="Agregar retiro" resetOnSuccess className="flex flex-wrap items-end gap-4">
+          <Field label="Fecha">
+            <input name="paid_on" type="date" required className={inputClass} />
+          </Field>
+          <Field label="Monto (USD)">
+            <input name="amount" inputMode="decimal" required className={inputClass} />
+          </Field>
+          <Field label="Nota (opcional)">
+            <input name="notes" className={inputClass} />
+          </Field>
+        </ActionForm>
+        <p className="text-xs text-zinc-500">Los retiros restan del saldo y aparecen en el journal en violeta. No cuentan en el P&L.</p>
       </section>
       <div className="flex flex-col gap-3 border-t border-zinc-800 pt-4">
         <p className="text-sm text-zinc-400">

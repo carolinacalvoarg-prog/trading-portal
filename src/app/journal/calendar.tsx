@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { sessionDate, type TradeRow } from "@/lib/journal";
+import { sessionDate, type Payout, type TradeRow } from "@/lib/journal";
 import { formatUsd } from "@/lib/propfirms";
 
 const WEEKDAYS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
@@ -13,10 +13,12 @@ export function shiftMonth(month: string, delta: number): string {
 /** Calendario mensual con P&L y % de trades ganadores por día de sesión. */
 export function JournalCalendar({
   trades,
+  payouts = [],
   month,
   hrefFor,
 }: {
   trades: TradeRow[];
+  payouts?: Payout[];
   month: string; // YYYY-MM
   hrefFor: (params: Record<string, string>) => string;
 }) {
@@ -34,6 +36,11 @@ export function JournalCalendar({
     cur.count += 1;
     if (Number(t.pnl) > 0) cur.wins += 1;
     byDay.set(d, cur);
+  }
+
+  const paidByDay = new Map<string, number>();
+  for (const p of payouts) {
+    if (p.paid_on.startsWith(month)) paidByDay.set(p.paid_on, (paidByDay.get(p.paid_on) ?? 0) + p.amount);
   }
 
   const cells: (number | null)[] = [
@@ -85,11 +92,21 @@ export function JournalCalendar({
           if (day == null) return <div key={`e${i}`} className="min-h-24 rounded-lg border border-zinc-900" />;
           const key = `${month}-${String(day).padStart(2, "0")}`;
           const stats = byDay.get(key);
+          const paid = paidByDay.get(key);
+          const payoutTag = paid ? (
+            <span className="rounded bg-violet-950 px-1.5 py-0.5 text-xs font-medium tabular-nums text-violet-300">
+              Retiro {formatUsd(paid)}
+            </span>
+          ) : null;
           const base = "flex min-h-24 flex-col items-center justify-center gap-1 rounded-lg border p-2";
           if (!stats) {
             return (
-              <div key={key} className={`${base} border-zinc-800 text-zinc-400`}>
+              <div
+                key={key}
+                className={`${base} ${paid ? "border-violet-800" : "border-zinc-800"} text-zinc-400`}
+              >
                 <span className="font-semibold">{day}</span>
+                {payoutTag}
               </div>
             );
           }
@@ -109,13 +126,14 @@ export function JournalCalendar({
               <span className="text-xs tabular-nums opacity-80">
                 {Math.round((stats.wins / stats.count) * 100)}%
               </span>
+              {payoutTag}
             </Link>
           );
         })}
       </div>
       <p className="text-xs text-zinc-500">
-        Días de sesión de CME. El porcentaje es la cantidad de trades ganadores del día. Tocá un día
-        para ver sus trades.
+        Días de sesión de CME. El porcentaje es la cantidad de trades ganadores del día. Los retiros
+        (en violeta) son informativos y no suman al P&L. Tocá un día para ver sus trades.
       </p>
     </section>
   );

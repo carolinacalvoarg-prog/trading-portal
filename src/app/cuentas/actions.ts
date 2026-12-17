@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import type { FormState } from "@/components/action-form";
 import { isUuid, num, text } from "@/lib/form";
 import { STAGE_LABEL, STATUS_LABEL } from "@/lib/propfirms";
-import { pnlByAccount } from "@/lib/journal";
+import { listPayouts, pnlByAccount, sumByAccount } from "@/lib/journal";
 import { getUser } from "@/lib/supabase/server";
 
 const SESSION_ERROR = { error: "Sesión vencida. Volvé a ingresar." };
@@ -120,7 +120,8 @@ export async function setBalance(id: string, _prev: FormState, fd: FormData): Pr
     const { data: acc } = await supabase.from("accounts").select("starting_balance").eq("id", id).maybeSingle();
     if (!acc) return { error: "Cuenta inválida." };
     const pnl = (await pnlByAccount([id])).get(id) ?? 0;
-    adjustment = Math.round((balance - Number(acc.starting_balance) - pnl) * 100) / 100;
+    const withdrawn = sumByAccount(await listPayouts([id])).get(id) ?? 0;
+    adjustment = Math.round((balance - Number(acc.starting_balance) - pnl + withdrawn) * 100) / 100;
   }
   const { error } = await supabase.from("accounts").update({ balance_adjustment: adjustment }).eq("id", id);
   if (error) {
@@ -132,5 +133,41 @@ export async function setBalance(id: string, _prev: FormState, fd: FormData): Pr
     };
   }
   revalidatePath("/cuentas", "layout");
+  return { ok: true };
+}
+
+/** Registra un retiro de la cuenta. */
+export async function addPayout(accountId: string, _prev: FormState, fd: FormData): Promise<FormState> {
+  const { supabase, user } = await getUser();
+  if (!user) return SESSION_ERROR;
+  if (!isUuid(accountId)) return { error: "Cuenta inválida." };
+  const paidOn = text(fd, "paid_on");
+  const amount = num(fd, "amount");
+  if (!paidOn || !/^\d{4}-\d{2}-\d{2}$/.test(paidOn)) return { error: "Poné la fecha del retiro." };
+  if (amount == null || !(amount > 0)) return { error: "El monto tiene que ser mayor a 0." };
+  const { error } = await supabase
+    .from("payouts")
+    .insert({ account_id: accountId, paid_on: paidOn, amount, notes: text(fd, "notes") });
+  if (error) {
+    return {
+      error:
+        error.code === "42P01" || error.code === "PGRST205"
+          ? "Falta correr la migración 0006_retiros en Supabase."
+          : "No se pudo guardar. Probá de nuevo.",
+    };
+  }
+  revalidatePath("/cuentas", "layout");
+  revalidatePath("/journal", "layout");
+  return { ok: true };
+}
+
+export async function deletePayout(id: string): Promise<FormState> {
+  const { supabase, user } = await getUser();
+  if (!user) return SESSION_ERROR;
+  if (!isUuid(id)) return { error: "Retiro inválido." };
+  const { error } = await supabase.from("payouts").delete().eq("id", id);
+  if (error) return { error: "No se pudo borrar. Probá de nuevo." };
+  revalidatePath("/cuentas", "layout");
+  revalidatePath("/journal", "layout");
   return { ok: true };
 }

@@ -102,10 +102,42 @@ export async function pnlByAccount(accountIds: string[]) {
   }
 }
 
-/** Saldo = inicial + P&L de trades + ajuste manual. */
+export type Payout = {
+  id: string;
+  account_id: string;
+  paid_on: string; // YYYY-MM-DD
+  amount: number;
+  notes: string | null;
+};
+
+/** Retiros de las cuentas, del más reciente al más viejo. Vacío si la tabla todavía no existe. */
+export async function listPayouts(accountIds: string[]): Promise<Payout[]> {
+  if (accountIds.length === 0) return [];
+  const { supabase } = await getUser();
+  const { data } = await supabase
+    .from("payouts")
+    .select("id, account_id, paid_on, amount, notes")
+    .in("account_id", accountIds)
+    .order("paid_on", { ascending: false });
+  return ((data ?? []) as Payout[]).map((p) => ({ ...p, amount: Number(p.amount) }));
+}
+
+export function sumByAccount(payouts: Payout[]) {
+  const out = new Map<string, number>();
+  for (const p of payouts) out.set(p.account_id, (out.get(p.account_id) ?? 0) + p.amount);
+  return out;
+}
+
+/** Saldo = inicial + P&L de trades + ajuste manual − retiros. */
 export function accountBalance(
   a: { id: string; starting_balance: number; balance_adjustment: number },
   pnl: Map<string, number>,
+  withdrawn: Map<string, number> = new Map(),
 ) {
-  return Number(a.starting_balance) + (pnl.get(a.id) ?? 0) + Number(a.balance_adjustment ?? 0);
+  return (
+    Number(a.starting_balance) +
+    (pnl.get(a.id) ?? 0) +
+    Number(a.balance_adjustment ?? 0) -
+    (withdrawn.get(a.id) ?? 0)
+  );
 }
