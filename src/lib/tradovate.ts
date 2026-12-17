@@ -367,8 +367,6 @@ export function looksLikeClosedTrades(text: string): boolean {
   return /Ticket/i.test(head) && /(Direcci[oó]n|Direction)/i.test(head) && /(Hora de apertura|Open Time)/i.test(head);
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 /** "17-12-2026, 15:45:49" (día-mes-año) → ISO UTC. */
 function dmyToUtc(value: string, timeZone: string): string | null {
   const m = value.trim().match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}),?\s+(\d{1,2}:\d{2}(?::\d{2})?)$/);
@@ -376,36 +374,62 @@ function dmyToUtc(value: string, timeZone: string): string | null {
   return zonedToUtc(`${m[2]}/${m[1]}/${m[3]} ${m[4]}`, timeZone);
 }
 
+const UUID_ANY = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+const DMY_TIME = /(\d{1,2}[-/.]\d{1,2}[-/.]\d{4}),?\s+(\d{1,2}:\d{2}(?::\d{2})?)/g;
+const NUM = /[+-]?\s*\$?\s*-?[\d,]*\.?\d+/g;
+
+function cleanNumber(raw: string): number {
+  return number(raw.replace(/[\s$]/g, ""));
+}
+
+/**
+ * Tabla de trades cerrados (Wall Street Funded y similares). No depende del
+ * separador: el navegador puede pegar tabs, espacios o una celda por línea.
+ * Cada trade empieza en su ticket (UUID) y termina antes del siguiente.
+ */
 export function parseClosedTrades(
   text: string,
   timeZone: string,
 ): { trades: Trade[]; skipped: number; error?: string } {
-  const tokens = text
-    .split(/[\t\r\n]+/)
-    .map((t) => t.trim())
-    .filter((t) => t !== "");
+  const starts = [...text.matchAll(UUID_ANY)].map((m) => ({ id: m[0], at: m.index ?? 0 }));
   const trades: Trade[] = [];
   let skipped = 0;
-  for (let i = 0; i < tokens.length; i++) {
-    if (!UUID.test(tokens[i])) continue;
-    // Ticket, Símbolo, Dirección, SL, TP, apertura, precio, cierre, precio, duración, lotes, comisiones, P&L
-    const t = tokens.slice(i, i + 13);
-    const [ticket, symbol, dir, , , openAt, openPx, closeAt, closePx, , lots, fees, pnlRaw] = t;
-    const direction = dir?.toUpperCase() === "BUY" ? "long" : dir?.toUpperCase() === "SELL" ? "short" : null;
-    const opened = openAt ? dmyToUtc(openAt, timeZone) : null;
-    const closed = closeAt ? dmyToUtc(closeAt, timeZone) : null;
-    const entry = number(openPx ?? "");
-    const exit = number(closePx ?? "");
-    const qty = number(lots ?? "");
-    const pnl = number((pnlRaw ?? "").replace(/\$/g, "")) - (number((fees ?? "0").replace(/\$/g, "")) || 0);
-    if (t.length < 13 || !direction || !opened || !closed || !(entry > 0) || !(exit > 0) || !(qty > 0) || !Number.isFinite(pnl)) {
+  starts.forEach((start, n) => {
+    let chunk = text.slice(start.at + start.id.length, n + 1 < starts.length ? starts[n + 1].at : text.length);
+    // Cortar lo que viene después del trade (paginación, encabezados repetidos).
+    chunk = chunk.split(/\n\s*(?:Anterior|Siguiente|Previous|Next|Ticket)\b/i)[0];
+    const sym = chunk.match(/^\s*([A-Z0-9/:.]+)/i);
+    const dir = chunk.match(/\b(BUY|SELL|LONG|SHORT|COMPRA|VENTA)\b/i);
+    const dates = [...chunk.matchAll(DMY_TIME)];
+    if (!sym || !dir || dates.length < 2) {
       skipped++;
-      continue;
+      return;
     }
-    const { contract, product } = splitSymbol(symbol);
+    const opened = dmyToUtc(`${dates[0][1]} ${dates[0][2]}`, timeZone);
+    const closed = dmyToUtc(`${dates[1][1]} ${dates[1][2]}`, timeZone);
+    const afterOpen = chunk.slice((dates[0].index ?? 0) + dates[0][0].length, dates[1].index);
+    const afterClose = chunk.slice((dates[1].index ?? 0) + dates[1][0].length);
+    const entry = cleanNumber(afterOpen.match(NUM)?.[0] ?? "");
+    const closeNums = afterClose
+      // La duración ("4m 13s", "1h 2m") no es un número de la tabla.
+      .replace(/\b\d+\s*[hms]\b/gi, " ")
+      .match(NUM) ?? [];
+    // Precio de cierre, lotes, comisiones, P&L
+    const exit = cleanNumber(closeNums[0] ?? "");
+    const tail = closeNums.slice(-3);
+    const qty = cleanNumber(tail[0] ?? "");
+    const fees = Math.abs(cleanNumber(tail[1] ?? "0")) || 0;
+    const pnl = cleanNumber(tail[2] ?? "") - fees;
+    const d = dir[1].toUpperCase();
+    const direction = d === "BUY" || d === "LONG" || d === "COMPRA" ? "long" : "short";
+    if (closeNums.length < 4 || !opened || !closed || !(entry > 0) || !(exit > 0) || !(qty > 0) || !Number.isFinite(pnl)) {
+      skipped++;
+      return;
+    }
+    const { contract, product } = splitSymbol(sym[1]);
     const points = direction === "long" ? exit - entry : entry - exit;
     trades.push({
-      trade_key: `t:${ticket.toLowerCase()}`,
+      trade_key: `t:${start.id.toLowerCase()}`,
       contract,
       product,
       direction,
@@ -418,10 +442,16 @@ export function parseClosedTrades(
       pnl: round(pnl, 2),
       fills_count: 2,
     });
-    i += 12;
-  }
+  });
   if (trades.length === 0) {
-    return { trades, skipped, error: "No encontré trades cerrados en la tabla pegada." };
+    return {
+      trades,
+      skipped,
+      error:
+        starts.length === 0
+          ? "No encontré tickets en el texto pegado. Copiá la tabla completa, desde el encabezado Ticket."
+          : `Encontré ${starts.length} tickets pero no pude leer sus columnas. Mandame el texto tal cual lo pegaste.`,
+    };
   }
   return { trades, skipped };
 }
