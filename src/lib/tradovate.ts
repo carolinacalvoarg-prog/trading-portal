@@ -115,7 +115,15 @@ const REQUIRED = ["Account", "Order ID", "B/S", "Contract", "Product", "Status",
 /** Lee el CSV de órdenes y devuelve solo las ejecutadas. */
 export function parseOrders(text: string, timeZone: string): ParseResult {
   const rows = parseCsv(text);
-  if (rows.length === 0) return { fills: [], skipped: 0, error: "El archivo está vacío." };
+  if (rows.length === 0 || (rows.length === 1 && rows[0].length === 1)) {
+    // Tradovate a veces exporta un archivo que solo dice "undefined" (falla del export).
+    return {
+      fills: [],
+      skipped: 0,
+      error:
+        "El archivo no tiene datos: la exportación de Tradovate falló. Volvé a exportar con un rango de fechas más corto.",
+    };
+  }
   const header = rows[0].map((h) => h.trim());
   const missing = REQUIRED.filter((h) => !header.includes(h));
   if (missing.length) {
