@@ -41,8 +41,8 @@ export default function ImportPage() {
           </Link>
           <h1 className="text-2xl font-semibold">Importar órdenes</h1>
           <p className="text-sm text-zinc-500">
-            Tradovate: Orders → exportar CSV. Volumetrica (NYS Markets): copiá la lista de
-            órdenes y pegala, eligiendo la cuenta. Se toman solo las órdenes ejecutadas y se
+            Tradovate: Orders → exportar CSV. Volumetrica (NYS Markets): subí el CSV de
+            trades (trades_list, horas en UTC, P&L neto) o pegá la lista de órdenes eligiendo la cuenta. Se toman solo las órdenes ejecutadas y se
             arman los trades (de posición 0 a 0). Podés importar el mismo período varias veces
             sin duplicar. Si elegiste mal la zona horaria, volvé a importar el mismo archivo con la correcta y se corrigen los horarios.
           </p>

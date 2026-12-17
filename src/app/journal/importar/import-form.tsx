@@ -19,7 +19,7 @@ export function ImportForm({
       <form action={action} className="flex flex-col gap-4">
         <Field
           label="Cuenta"
-          help="Obligatoria para Volumetrica (la lista no dice la cuenta). Con Tradovate, dejala en automático: usa el número de cuenta del CSV."
+          help="Obligatoria para tablas pegadas (no dicen la cuenta). Con un CSV, dejala en automático: usa el número de cuenta del archivo."
         >
           <select name="account_id" defaultValue="" className={inputClass}>
             <option value="">Automático (según el CSV)</option>
@@ -33,7 +33,7 @@ export function ImportForm({
         <Field label="Pegá la tabla (Volumetrica / NYS o Wall Street Funded)" help="Copiá la tabla completa desde la web, con la fila de títulos. Si tiene varias páginas, pegalas todas juntas.">
           <textarea name="pasted" rows={8} className={`${inputClass} font-mono text-xs`} placeholder="#	Símbolo	Hora de inserción	Hora de ejecución	…" />
         </Field>
-        <Field label="…o subí el CSV de Tradovate (Orders)">
+        <Field label="…o subí el CSV (Tradovate Orders o Volumetrica trades_list)">
           <input name="file" type="file" accept=".csv,.tsv,.txt,text/csv" className={inputClass} />
         </Field>
         <Field
