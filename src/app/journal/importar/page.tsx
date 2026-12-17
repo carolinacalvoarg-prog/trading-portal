@@ -3,11 +3,18 @@ import Link from "next/link";
 import { getProfile } from "@/lib/profile";
 import { Nav } from "../../nav";
 import { ImportForm } from "./import-form";
+import { TimeZoneSelect } from "@/components/timezone-select";
+import { inputClass } from "@/components/fields";
 
 async function Form() {
   const { profile } = await getProfile();
-  const timezones = ["UTC", ...Intl.supportedValuesOf("timeZone").filter((t) => t !== "UTC")];
-  return <ImportForm timezones={timezones} defaultTz={profile.timezone} />;
+  return (
+    <ImportForm
+      timezoneSelect={
+        <TimeZoneSelect name="timezone" defaultValue={profile.timezone} className={inputClass} />
+      }
+    />
+  );
 }
 
 export default function ImportPage() {
@@ -23,7 +30,7 @@ export default function ImportPage() {
           <p className="text-sm text-zinc-500">
             En Tradovate: Orders → exportar CSV. Se toman solo las órdenes ejecutadas y se
             arman los trades (de posición 0 a 0). Podés importar el mismo período varias veces
-            sin duplicar.
+            sin duplicar. Si elegiste mal la zona horaria, volvé a importar el mismo archivo con la correcta y se corrigen los horarios.
           </p>
         </div>
         <Suspense fallback={<p className="text-zinc-600">Cargando…</p>}>

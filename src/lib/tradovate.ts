@@ -196,7 +196,9 @@ export function buildTrades(
     const sign = f.side === "buy" ? 1 : -1;
     while (remaining > 0) {
       if (!s || s.pos === 0) {
-        s = { pos: 0, legs: [], key: `${f.order_id}@${f.filled_at}`, maxQty: 0, product: f.product };
+        // Clave estable: el Order ID de la primera ejecución (no depende de la zona horaria).
+        const key = remaining === f.qty ? f.order_id : `${f.order_id}:vuelta`;
+        s = { pos: 0, legs: [], key, maxQty: 0, product: f.product };
         state.set(f.contract, s);
       }
       const closing = s.pos !== 0 && Math.sign(s.pos) !== sign;

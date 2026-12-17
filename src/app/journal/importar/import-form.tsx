@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Field, inputClass } from "@/components/fields";
 import { importTradovate, type ImportState } from "../actions";
 
-export function ImportForm({ timezones, defaultTz }: { timezones: string[]; defaultTz: string }) {
+export function ImportForm({ timezoneSelect }: { timezoneSelect: React.ReactNode }) {
   const [state, action, pending] = useActionState<ImportState, FormData>(importTradovate, {});
   const r = state.result;
   return (
@@ -16,15 +16,9 @@ export function ImportForm({ timezones, defaultTz }: { timezones: string[]; defa
         </Field>
         <Field
           label="Zona horaria de las horas del CSV"
-          help="La que tenés configurada en Tradovate. Si los horarios quedan corridos, reimportá con otra."
+          help="La que tenés configurada en Tradovate. Si los horarios quedan corridos, reimportá el mismo archivo con otra: se corrigen."
         >
-          <select name="timezone" defaultValue={defaultTz} className={inputClass}>
-            {timezones.map((tz) => (
-              <option key={tz} value={tz}>
-                {tz}
-              </option>
-            ))}
-          </select>
+          {timezoneSelect}
         </Field>
         <div className="flex items-center gap-4">
           <button

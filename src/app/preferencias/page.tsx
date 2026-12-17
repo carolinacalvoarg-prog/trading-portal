@@ -2,11 +2,22 @@ import { Suspense } from "react";
 import { getProfile } from "@/lib/profile";
 import { Nav } from "../nav";
 import { PrefsForm } from "./prefs-form";
+import { TimeZoneSelect } from "@/components/timezone-select";
 
 async function Form() {
   const { profile } = await getProfile();
-  const timezones = Intl.supportedValuesOf("timeZone");
-  return <PrefsForm profile={profile} timezones={timezones} />;
+  return (
+    <PrefsForm
+      profile={profile}
+      timezoneSelect={
+        <TimeZoneSelect
+          name="timezone"
+          defaultValue={profile.timezone}
+          className="rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2"
+        />
+      }
+    />
+  );
 }
 
 export default function PreferenciasPage() {

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { num, text } from "@/lib/form";
 import { getUser } from "@/lib/supabase/server";
+import { isValidTimeZone } from "@/lib/timezones";
 import { buildTrades, parseOrders, type Fill } from "@/lib/tradovate";
 
 export type ImportState = {
@@ -27,7 +28,7 @@ export async function importTradovate(_prev: ImportState, fd: FormData): Promise
   if (!(file instanceof File) || file.size === 0) return { error: "Elegí el CSV exportado de Tradovate." };
   if (file.size > MAX_BYTES) return { error: "El archivo es muy grande (máx. 4 MB). Exportá un período más corto.." };
   const timeZone = String(fd.get("timezone") ?? "");
-  if (!Intl.supportedValuesOf("timeZone").includes(timeZone) && timeZone !== "UTC") {
+  if (!isValidTimeZone(timeZone)) {
     return { error: "Zona horaria inválida." };
   }
 
@@ -45,12 +46,23 @@ export async function importTradovate(_prev: ImportState, fd: FormData): Promise
   const rows = known.map(({ account_number, ...f }) => ({ ...f, account_id: byNumber.get(account_number)! }));
   let newFills = 0;
   if (rows.length) {
-    const { data, error } = await supabase
+    // Cuenta las órdenes que ya estaban (para informar cuántas son nuevas).
+    const known = new Set<string>();
+    const ids = [...new Set(rows.map((r) => r.order_id))];
+    for (let i = 0; i < ids.length; i += 200) {
+      const { data } = await supabase
+        .from("fills")
+        .select("account_id, order_id")
+        .in("order_id", ids.slice(i, i + 200));
+      for (const f of data ?? []) known.add(`${f.account_id}|${f.order_id}`);
+    }
+    newFills = rows.filter((r) => !known.has(`${r.account_id}|${r.order_id}`)).length;
+
+    // Reimportar actualiza las órdenes existentes: así se corrige la zona horaria.
+    const { error } = await supabase
       .from("fills")
-      .upsert(rows, { onConflict: "account_id,order_id", ignoreDuplicates: true })
-      .select("id");
+      .upsert(rows, { onConflict: "account_id,order_id" });
     if (error) return { error: "No se pudieron guardar las órdenes. Probá de nuevo." };
-    newFills = data?.length ?? 0;
   }
 
   // Rearma los trades de cada cuenta afectada con todas sus ejecuciones.
