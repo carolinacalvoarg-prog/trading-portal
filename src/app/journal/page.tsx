@@ -12,6 +12,7 @@ import {
   type Stage,
 } from "@/lib/propfirms";
 import { Nav } from "../nav";
+import { JournalCalendar } from "./calendar";
 
 type Search = { [key: string]: string | string[] | undefined };
 
@@ -46,6 +47,7 @@ async function Journal({ searchParams }: { searchParams: Promise<Search> }) {
   const account = str(params.account);
   const from = isDate(str(params.from)) ? str(params.from) : "";
   const to = isDate(str(params.to)) ? str(params.to) : "";
+  const view = str(params.view) === "cal" ? "cal" : "list";
 
   const planById = new Map(plans.map((p) => [p.id, p]));
   const firmById = new Map(firms.map((f) => [f.id, f]));
@@ -68,10 +70,28 @@ async function Journal({ searchParams }: { searchParams: Promise<Search> }) {
     );
   }
 
-  const trades = (await listTrades(visibleAccounts.map((a) => a.id))).filter((t) => {
+  const allTrades = (await listTrades(visibleAccounts.map((a) => a.id))).filter((t) => {
     const d = sessionDate(t.closed_at);
     return (!from || d >= from) && (!to || d <= to);
   });
+
+  // Mes del calendario: el pedido, o el del último trade, o el actual.
+  const monthParam = str(params.month);
+  const month = /^\d{4}-\d{2}$/.test(monthParam)
+    ? monthParam
+    : allTrades[0]
+      ? sessionDate(allTrades[0].closed_at).slice(0, 7)
+      : sessionDate(new Date().toISOString()).slice(0, 7);
+  const trades =
+    view === "cal" ? allTrades.filter((t) => sessionDate(t.closed_at).startsWith(month)) : allTrades;
+
+  const current = { firm, stage, account, from, to, view: view === "cal" ? "cal" : "", month: view === "cal" ? month : "" };
+  const hrefFor = (over: Record<string, string>) => {
+    const q = new URLSearchParams(Object.entries({ ...current, ...over }).filter(([, v]) => v));
+    return q.size ? `/journal?${q}` : "/journal";
+  };
+  const tab = (active: boolean) =>
+    `rounded-md px-4 py-1.5 text-sm ${active ? "bg-zinc-800 text-zinc-100" : "text-zinc-400 hover:text-zinc-100"}`;
   const s = summarize(trades);
   const accountById = new Map(accounts.map((a) => [a.id, a]));
 
@@ -96,7 +116,16 @@ async function Journal({ searchParams }: { searchParams: Promise<Search> }) {
 
   return (
     <>
+      <div className="flex w-fit gap-1 rounded-lg border border-zinc-800 p-1">
+        <Link href={hrefFor({ view: "", month: "" })} className={tab(view === "list")}>
+          Lista
+        </Link>
+        <Link href={hrefFor({ view: "cal" })} className={tab(view === "cal")}>
+          Calendario
+        </Link>
+      </div>
       <form className="flex flex-wrap items-end gap-3 text-sm">
+        {view === "cal" && <input type="hidden" name="view" value="cal" />}
         <label className="flex flex-col gap-1">
           Prop firm
           <select name="firm" defaultValue={firm} className={inputClass}>
@@ -154,7 +183,9 @@ async function Journal({ searchParams }: { searchParams: Promise<Search> }) {
         <Stat label="Profit factor">{s.profitFactor == null ? "—" : s.profitFactor.toFixed(2)}</Stat>
       </div>
 
-      {trades.length === 0 ? (
+      {view === "cal" ? (
+        <JournalCalendar trades={trades} month={month} hrefFor={hrefFor} />
+      ) : trades.length === 0 ? (
         <p className="text-sm text-zinc-500">No hay trades con estos filtros.</p>
       ) : (
         [...byDay.entries()].map(([day, ts]) => (
