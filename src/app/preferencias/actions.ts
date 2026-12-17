@@ -1,11 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { INSTRUMENTS } from "@/lib/instruments";
 import { COUNTRIES } from "@/lib/countries";
 import { getUser } from "@/lib/supabase/server";
+import { isTheme, THEME_COOKIE, type Theme } from "@/lib/theme";
 
-export type PrefsState = { ok?: boolean; error?: string };
+export type PrefsState = { ok?: boolean; error?: string; theme?: Theme };
 
 const IMPACTS = ["Low", "Medium", "High"];
 
@@ -19,6 +21,7 @@ export async function savePreferences(
   const country = String(formData.get("country") ?? "");
   const timezone = String(formData.get("timezone") ?? "");
   const min_impact = String(formData.get("min_impact") ?? "");
+  const theme = String(formData.get("theme") ?? "");
   const instruments = formData
     .getAll("instruments")
     .map(String)
@@ -33,6 +36,9 @@ export async function savePreferences(
   if (!IMPACTS.includes(min_impact)) {
     return { error: "Impacto inválido." };
   }
+  if (!isTheme(theme)) {
+    return { error: "Tema inválido." };
+  }
 
   const { error } = await supabase.from("profiles").upsert({
     id: user.id,
@@ -40,11 +46,21 @@ export async function savePreferences(
     timezone,
     instruments,
     min_impact,
+    theme,
     updated_at: new Date().toISOString(),
   });
 
   if (error) return { error: "No se pudo guardar. Probá de nuevo." };
 
+  await setThemeCookie(theme);
   revalidatePath("/", "layout");
-  return { ok: true };
+  return { ok: true, theme };
+}
+
+export async function setThemeCookie(theme: Theme) {
+  (await cookies()).set(THEME_COOKIE, theme, {
+    path: "/",
+    maxAge: 60 * 60 * 24 * 365,
+    sameSite: "lax",
+  });
 }

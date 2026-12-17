@@ -2,6 +2,8 @@
 
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { isTheme } from "@/lib/theme";
+import { setThemeCookie } from "../preferencias/actions";
 
 export type LoginState = { error?: string };
 
@@ -17,11 +19,22 @@ export async function login(
   }
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email,
+    password,
+  });
 
   if (error) {
     return { error: "Email o contraseña incorrectos." };
   }
+
+  // Trae el tema guardado para que se aplique también en este dispositivo.
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("theme")
+    .eq("id", data.user.id)
+    .maybeSingle();
+  if (isTheme(profile?.theme)) await setThemeCookie(profile.theme);
 
   redirect("/");
 }
