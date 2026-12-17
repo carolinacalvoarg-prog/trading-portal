@@ -67,6 +67,8 @@ export type Account = {
   nickname: string | null;
   start_date: string;
   starting_balance: number;
+  /** Ajuste manual del saldo (0 si no se corrigió). */
+  balance_adjustment: number;
   notes: string | null;
 };
 
@@ -184,11 +186,18 @@ export async function getPlan(id: string) {
 
 export async function listAccounts() {
   const { supabase } = await getUser();
-  const { data } = await supabase
+  const base = "id, plan_id, stage, status, account_number, nickname, start_date, starting_balance, notes";
+  const full = await supabase
     .from("accounts")
-    .select(
-      "id, plan_id, stage, status, account_number, nickname, start_date, starting_balance, notes",
-    )
+    .select(`${base}, balance_adjustment`)
     .order("start_date", { ascending: false });
-  return (data ?? []) as Account[];
+  // Sin la migración 0005 todavía no existe balance_adjustment.
+  const data: unknown[] | null = full.error
+    ? (await supabase.from("accounts").select(base).order("start_date", { ascending: false })).data
+    : full.data;
+  return ((data ?? []) as Partial<Account>[]).map((a) => ({
+    ...a,
+    starting_balance: Number(a.starting_balance),
+    balance_adjustment: Number(a.balance_adjustment ?? 0),
+  })) as Account[];
 }

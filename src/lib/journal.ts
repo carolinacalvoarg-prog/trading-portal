@@ -82,3 +82,30 @@ export function summarize(trades: TradeRow[]) {
     days: new Set(trades.map((t) => sessionDate(t.closed_at))).size,
   };
 }
+
+/** Suma de P&L de los trades por cuenta. */
+export async function pnlByAccount(accountIds: string[]) {
+  const out = new Map<string, number>();
+  if (accountIds.length === 0) return out;
+  const { supabase } = await getUser();
+  const page = 1000;
+  for (let from = 0; ; from += page) {
+    const { data } = await supabase
+      .from("trades")
+      .select("account_id, pnl")
+      .in("account_id", accountIds)
+      .order("id")
+      .range(from, from + page - 1);
+    const rows = data ?? [];
+    for (const r of rows) out.set(r.account_id, (out.get(r.account_id) ?? 0) + Number(r.pnl));
+    if (rows.length < page) return out;
+  }
+}
+
+/** Saldo = inicial + P&L de trades + ajuste manual. */
+export function accountBalance(
+  a: { id: string; starting_balance: number; balance_adjustment: number },
+  pnl: Map<string, number>,
+) {
+  return Number(a.starting_balance) + (pnl.get(a.id) ?? 0) + Number(a.balance_adjustment ?? 0);
+}
