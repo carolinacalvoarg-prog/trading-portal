@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { AutoSubmitForm } from "@/components/auto-submit-form";
 import { Badge, inputClass } from "@/components/fields";
 import { listTrades, sessionDate, summarize, type TradeRow } from "@/lib/journal";
 import { getProfile } from "@/lib/profile";
@@ -124,7 +125,10 @@ async function Journal({ searchParams }: { searchParams: Promise<Search> }) {
           Calendario
         </Link>
       </div>
-      <form className="flex flex-wrap items-end gap-3 text-sm">
+      <AutoSubmitForm
+        key={[firm, stage, account, from, to].join("|")}
+        className="flex flex-wrap items-end gap-3 text-sm"
+      >
         {view === "cal" && <input type="hidden" name="view" value="cal" />}
         <label className="flex flex-col gap-1">
           Prop firm
@@ -167,11 +171,10 @@ async function Journal({ searchParams }: { searchParams: Promise<Search> }) {
           Hasta
           <input type="date" name="to" defaultValue={to} className={inputClass} />
         </label>
-        <button className="rounded-md border border-zinc-700 px-4 py-2 hover:bg-zinc-900">Filtrar</button>
-        <Link href="/journal" className="py-2 text-zinc-500 hover:text-zinc-300">
+        <Link href={view === "cal" ? "/journal?view=cal" : "/journal"} className="py-2 text-zinc-500 hover:text-zinc-300">
           Limpiar
         </Link>
-      </form>
+      </AutoSubmitForm>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         <Stat label="P&L bruto">
