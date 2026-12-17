@@ -53,10 +53,12 @@ export function DeleteButton({
   action,
   label = "Borrar",
   confirmText,
+  doneText = "Listo.",
 }: {
   action: Action;
   label?: string;
   confirmText: string;
+  doneText?: string;
 }) {
   const [state, formAction, pending] = useActionState(action, {});
   return (
@@ -74,6 +76,7 @@ export function DeleteButton({
       >
         {pending ? "Borrando…" : label}
       </button>
+      {state.ok && !pending && <span className="text-sm text-emerald-400">{doneText}</span>}
       {state.error && (
         <span role="alert" className="text-sm text-red-400">
           {state.error}

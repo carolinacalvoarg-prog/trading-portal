@@ -6,7 +6,7 @@ import { isUuid } from "@/lib/form";
 import { listAccounts, listFirms, listPlans } from "@/lib/propfirms";
 import { Nav } from "../../nav";
 import { AccountFields } from "../account-fields";
-import { deleteAccount, updateAccount } from "../actions";
+import { clearAccountTrades, deleteAccount, updateAccount } from "../actions";
 
 async function AccountEditor({ params }: { params: Promise<{ accountId: string }> }) {
   const { accountId } = await params;
@@ -36,7 +36,17 @@ async function AccountEditor({ params }: { params: Promise<{ accountId: string }
       <ActionForm action={updateAccount.bind(null, account.id)}>
         <AccountFields firms={firms} plans={plans} account={account} />
       </ActionForm>
-      <div className="border-t border-zinc-800 pt-4">
+      <div className="flex flex-col gap-3 border-t border-zinc-800 pt-4">
+        <p className="text-sm text-zinc-400">
+          Borrar operaciones vacía el journal de esta cuenta (órdenes y trades) y deja la cuenta. Sirve para
+          reimportar desde cero.
+        </p>
+        <DeleteButton
+          action={clearAccountTrades.bind(null, account.id)}
+          label="Borrar operaciones"
+          confirmText={`¿Borrar todas las operaciones de ${account.account_number}? La cuenta queda, el journal de esta cuenta se vacía.`}
+          doneText="Operaciones borradas."
+        />
         <DeleteButton
           action={deleteAccount.bind(null, account.id)}
           label="Borrar cuenta"

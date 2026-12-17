@@ -99,6 +99,21 @@ export async function importOrders(_prev: ImportState, fd: FormData): Promise<Im
   if (!chosen && parsed.fills.some((f) => !f.account_number)) {
     return { error: "Esta lista no dice de qué cuenta es: elegí la cuenta en el formulario." };
   }
+  // Si el archivo trae cuentas que ya existen y no son la elegida, no se mezclan.
+  if (chosen) {
+    const others = [
+      ...new Set(
+        parsed.fills
+          .map((f) => f.account_number.trim())
+          .filter((n) => n && byNumber.has(n) && byNumber.get(n) !== chosen),
+      ),
+    ];
+    if (others.length) {
+      return {
+        error: `El archivo es de ${others.join(", ")}, no de la cuenta elegida. Elegí "Automático" o la cuenta correcta.`,
+      };
+    }
+  }
   const accountFor = (f: Fill) => (chosen ? chosen : byNumber.get(f.account_number));
 
   const unknownAccounts = [
