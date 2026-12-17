@@ -10,7 +10,9 @@ import {
   type AccountStatus,
   type Stage,
 } from "@/lib/propfirms";
-import { accountBalance, listPayouts, pnlByAccount, sumByAccount } from "@/lib/journal";
+import { accountBalance, listPayouts, listTrades, pnlByAccount, sumByAccount } from "@/lib/journal";
+import { payoutDaysProgress, type PayoutRules } from "@/lib/payout-progress";
+import { getUser } from "@/lib/supabase/server";
 import { Nav } from "../nav";
 import { AccountFields } from "./account-fields";
 import { AccountsTable } from "./accounts-table";
@@ -65,8 +67,25 @@ async function Accounts({ searchParams }: { searchParams: Promise<Search> }) {
   });
 
   const ids = filtered.map((a) => a.id);
-  const [pnl, payouts] = await Promise.all([pnlByAccount(ids), listPayouts(ids)]);
+  const funded = filtered.filter((a) => a.stage === "funded");
+  const { supabase } = await getUser();
+  const [pnl, payouts, fundedTrades, { data: fundedRules }] = await Promise.all([
+    pnlByAccount(ids),
+    listPayouts(ids),
+    listTrades(funded.map((a) => a.id)),
+    supabase
+      .from("plan_rules")
+      .select("plan_id, min_trading_days, min_profitable_days, min_day_profit")
+      .eq("stage", "funded")
+      .in("plan_id", [...new Set(funded.map((a) => a.plan_id))]),
+  ]);
   const withdrawn = sumByAccount(payouts);
+  const rulesByPlan = new Map(
+    ((fundedRules ?? []) as (PayoutRules & { plan_id: string })[]).map((r) => [r.plan_id, r]),
+  );
+  // listPayouts viene ordenado del más reciente al más viejo.
+  const lastPayout = new Map<string, string>();
+  for (const p of payouts) if (!lastPayout.has(p.account_id)) lastPayout.set(p.account_id, p.paid_on);
 
   const url = (over: Record<string, string>) => {
     const q = new URLSearchParams(
@@ -152,6 +171,14 @@ async function Accounts({ searchParams }: { searchParams: Promise<Search> }) {
                   balance,
                   pnl: balance + out - a.starting_balance,
                   withdrawn: out,
+                  payoutDays:
+                    a.stage === "funded"
+                      ? payoutDaysProgress(
+                          fundedTrades.filter((t) => t.account_id === a.id),
+                          rulesByPlan.get(a.plan_id),
+                          lastPayout.get(a.id) ?? null,
+                        )
+                      : null,
                 };
               }),
           )}

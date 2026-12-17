@@ -7,6 +7,7 @@ import {
   type Account,
   type AccountStatus,
 } from "@/lib/propfirms";
+import type { DaysProgress } from "@/lib/payout-progress";
 
 const STATUS_TONE: Record<AccountStatus, "emerald" | "sky" | "red" | "zinc"> = {
   active: "emerald",
@@ -23,6 +24,8 @@ export type AccountRow = Account & {
   /** Resultado del trading (antes de retiros). */
   pnl: number;
   withdrawn: number;
+  /** Solo fondeadas con regla de días mínimos. */
+  payoutDays: DaysProgress | null;
 };
 
 type Column = {
@@ -81,6 +84,32 @@ const COLUMNS: Column[] = [
     label: "Estado",
     wide: true,
     cell: (a) => <Badge tone={STATUS_TONE[a.status]}>{STATUS_LABEL[a.status]}</Badge>,
+  },
+  {
+    label: "Días p/ retiro",
+    cell: (a) => {
+      const p = a.payoutDays;
+      if (!p) return <span className="text-zinc-600">—</span>;
+      const ok = p.done >= p.required;
+      const shown = Math.min(p.done, p.required);
+      return (
+        <div
+          className="flex w-24 flex-col gap-1"
+          title={`Cuenta ${p.criterion}${p.since ? ` desde el retiro del ${p.since}` : ""}.`}
+        >
+          <span className={`tabular-nums ${ok ? "text-emerald-400" : ""}`}>
+            {shown}/{p.required}
+            {ok && " ✓"}
+          </span>
+          <span className="h-1.5 overflow-hidden rounded-full bg-zinc-800">
+            <span
+              className={`block h-full rounded-full ${ok ? "bg-emerald-500" : "bg-sky-500"}`}
+              style={{ width: `${(shown / p.required) * 100}%` }}
+            />
+          </span>
+        </div>
+      );
+    },
   },
   {
     label: "Saldo",
