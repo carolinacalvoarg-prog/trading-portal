@@ -25,7 +25,7 @@ create table if not exists public.trades (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
   account_id uuid not null,
-  trade_key text not null,         -- order_id + hora de la primera ejecución
+  trade_key text not null,         -- Order ID de la primera ejecución
   contract text not null,
   product text not null,
   direction text not null check (direction in ('long', 'short')),

@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 import { INSTRUMENTS } from "@/lib/instruments";
 import { COUNTRIES } from "@/lib/countries";
 import { getUser } from "@/lib/supabase/server";
+import { isValidTimeZone, normalizeTimeZone } from "@/lib/timezones";
 import { isTheme, THEME_COOKIE, type Theme } from "@/lib/theme";
 
 export type PrefsState = { ok?: boolean; error?: string; theme?: Theme };
@@ -19,7 +20,7 @@ export async function savePreferences(
   if (!user) return { error: "Sesión vencida. Volvé a ingresar." };
 
   const country = String(formData.get("country") ?? "");
-  const timezone = String(formData.get("timezone") ?? "");
+  const timezone = normalizeTimeZone(String(formData.get("timezone") ?? ""));
   const min_impact = String(formData.get("min_impact") ?? "");
   const theme = String(formData.get("theme") ?? "");
   const instruments = formData
@@ -30,7 +31,7 @@ export async function savePreferences(
   if (!COUNTRIES.some((c) => c.code === country)) {
     return { error: "País inválido." };
   }
-  if (!Intl.supportedValuesOf("timeZone").includes(timezone)) {
+  if (!isValidTimeZone(timezone)) {
     return { error: "Zona horaria inválida." };
   }
   if (!IMPACTS.includes(min_impact)) {

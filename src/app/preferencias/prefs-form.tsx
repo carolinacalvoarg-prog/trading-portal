@@ -11,10 +11,10 @@ const field = "rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2";
 
 export function PrefsForm({
   profile,
-  timezones,
+  timezoneSelect,
 }: {
   profile: Profile;
-  timezones: string[];
+  timezoneSelect: React.ReactNode;
 }) {
   const [state, action, pending] = useActionState<PrefsState, FormData>(
     savePreferences,
@@ -41,13 +41,7 @@ export function PrefsForm({
 
       <label className="flex flex-col gap-1 text-sm">
         Zona horaria
-        <select name="timezone" defaultValue={profile.timezone} className={field}>
-          {timezones.map((tz) => (
-            <option key={tz} value={tz}>
-              {tz}
-            </option>
-          ))}
-        </select>
+        {timezoneSelect}
       </label>
 
       <fieldset className="flex flex-col gap-2 text-sm">

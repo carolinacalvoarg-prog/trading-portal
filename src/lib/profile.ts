@@ -1,5 +1,6 @@
 import { DEFAULT_INSTRUMENTS } from "./instruments";
 import { getUser } from "./supabase/server";
+import { normalizeTimeZone } from "./timezones";
 import type { Theme } from "./theme";
 
 export type Impact = "Low" | "Medium" | "High";
@@ -30,5 +31,6 @@ export async function getProfile() {
     .eq("id", user.id)
     .maybeSingle();
 
-  return { user, profile: (data as Profile | null) ?? DEFAULT_PROFILE };
+  const profile = (data as Profile | null) ?? DEFAULT_PROFILE;
+  return { user, profile: { ...profile, timezone: normalizeTimeZone(profile.timezone) } };
 }

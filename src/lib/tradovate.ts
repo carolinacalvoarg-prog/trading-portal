@@ -115,7 +115,15 @@ const REQUIRED = ["Account", "Order ID", "B/S", "Contract", "Product", "Status",
 /** Lee el CSV de órdenes y devuelve solo las ejecutadas. */
 export function parseOrders(text: string, timeZone: string): ParseResult {
   const rows = parseCsv(text);
-  if (rows.length === 0) return { fills: [], skipped: 0, error: "El archivo está vacío." };
+  if (rows.length === 0 || (rows.length === 1 && rows[0].length === 1)) {
+    // Tradovate a veces exporta un archivo que solo dice "undefined" (falla del export).
+    return {
+      fills: [],
+      skipped: 0,
+      error:
+        "El archivo no tiene datos: la exportación de Tradovate falló. Volvé a exportar con un rango de fechas más corto.",
+    };
+  }
   const header = rows[0].map((h) => h.trim());
   const missing = REQUIRED.filter((h) => !header.includes(h));
   if (missing.length) {
@@ -188,7 +196,9 @@ export function buildTrades(
     const sign = f.side === "buy" ? 1 : -1;
     while (remaining > 0) {
       if (!s || s.pos === 0) {
-        s = { pos: 0, legs: [], key: `${f.order_id}@${f.filled_at}`, maxQty: 0, product: f.product };
+        // Clave estable: el Order ID de la primera ejecución (no depende de la zona horaria).
+        const key = remaining === f.qty ? f.order_id : `${f.order_id}:vuelta`;
+        s = { pos: 0, legs: [], key, maxQty: 0, product: f.product };
         state.set(f.contract, s);
       }
       const closing = s.pos !== 0 && Math.sign(s.pos) !== sign;
