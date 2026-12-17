@@ -1,5 +1,6 @@
 import { DEFAULT_INSTRUMENTS } from "./instruments";
 import { getUser } from "./supabase/server";
+import type { Theme } from "./theme";
 
 export type Impact = "Low" | "Medium" | "High";
 
@@ -8,6 +9,7 @@ export type Profile = {
   timezone: string;
   instruments: string[];
   min_impact: Impact;
+  theme: Theme;
 };
 
 export const DEFAULT_PROFILE: Profile = {
@@ -15,6 +17,7 @@ export const DEFAULT_PROFILE: Profile = {
   timezone: "America/Argentina/Buenos_Aires",
   instruments: DEFAULT_INSTRUMENTS,
   min_impact: "Medium",
+  theme: "dark",
 };
 
 export async function getProfile() {
@@ -23,7 +26,7 @@ export async function getProfile() {
 
   const { data } = await supabase
     .from("profiles")
-    .select("country, timezone, instruments, min_impact")
+    .select("country, timezone, instruments, min_impact, theme")
     .eq("id", user.id)
     .maybeSingle();
 

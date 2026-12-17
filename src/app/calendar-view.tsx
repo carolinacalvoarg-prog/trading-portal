@@ -177,7 +177,7 @@ export async function CalendarView({ searchParams }: { searchParams: Promise<Sea
                       <td>
                         {e.title}
                         {next && (
-                          <span className="ml-2 rounded bg-emerald-700 px-1.5 text-xs text-white">
+                          <span className="ml-2 rounded bg-emerald-700 px-1.5 text-xs text-zinc-50">
                             próximo
                           </span>
                         )}

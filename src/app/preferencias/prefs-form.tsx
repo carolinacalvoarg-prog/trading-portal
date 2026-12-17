@@ -1,9 +1,10 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
 import type { Profile } from "@/lib/profile";
 import { INSTRUMENTS } from "@/lib/instruments";
 import { COUNTRIES } from "@/lib/countries";
+import { THEMES } from "@/lib/theme";
 import { savePreferences, type PrefsState } from "./actions";
 
 const field = "rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2";
@@ -19,6 +20,11 @@ export function PrefsForm({
     savePreferences,
     {},
   );
+
+  // Aplica el tema elegido apenas se guarda, sin recargar la página.
+  useEffect(() => {
+    if (state.theme) document.documentElement.dataset.theme = state.theme;
+  }, [state]);
 
   return (
     <form action={action} className="flex flex-col gap-6">
@@ -72,6 +78,23 @@ export function PrefsForm({
           <option value="High">Alto</option>
         </select>
       </label>
+
+      <fieldset className="flex flex-col gap-2 text-sm">
+        <legend className="mb-1">Tema</legend>
+        <div className="flex gap-4">
+          {THEMES.map((t) => (
+            <label key={t.value} className="flex items-center gap-2">
+              <input
+                type="radio"
+                name="theme"
+                value={t.value}
+                defaultChecked={profile.theme === t.value}
+              />
+              {t.label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
 
       <div className="flex items-center gap-4">
         <button
