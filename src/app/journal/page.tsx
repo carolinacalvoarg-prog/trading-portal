@@ -1,0 +1,249 @@
+import { Suspense } from "react";
+import Link from "next/link";
+import { Badge, inputClass } from "@/components/fields";
+import { listTrades, sessionDate, summarize, type TradeRow } from "@/lib/journal";
+import { getProfile } from "@/lib/profile";
+import {
+  STAGE_LABEL,
+  formatUsd,
+  listAccounts,
+  listFirms,
+  listPlans,
+  type Stage,
+} from "@/lib/propfirms";
+import { Nav } from "../nav";
+
+type Search = { [key: string]: string | string[] | undefined };
+
+const str = (v: string | string[] | undefined) => (typeof v === "string" ? v : "");
+const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+function Pnl({ value }: { value: number }) {
+  const tone = value > 0 ? "text-emerald-400" : value < 0 ? "text-red-400" : "text-zinc-400";
+  return <span className={`tabular-nums ${tone}`}>{formatUsd(value)}</span>;
+}
+
+function Stat({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="rounded-lg border border-zinc-800 p-3">
+      <p className="text-xs text-zinc-500">{label}</p>
+      <p className="text-lg font-medium">{children}</p>
+    </div>
+  );
+}
+
+async function Journal({ searchParams }: { searchParams: Promise<Search> }) {
+  const [params, firms, plans, accounts, { profile }] = await Promise.all([
+    searchParams,
+    listFirms(),
+    listPlans(),
+    listAccounts(),
+    getProfile(),
+  ]);
+
+  const firm = str(params.firm);
+  const stage = str(params.stage);
+  const account = str(params.account);
+  const from = isDate(str(params.from)) ? str(params.from) : "";
+  const to = isDate(str(params.to)) ? str(params.to) : "";
+
+  const planById = new Map(plans.map((p) => [p.id, p]));
+  const firmById = new Map(firms.map((f) => [f.id, f]));
+  const visibleAccounts = accounts.filter(
+    (a) =>
+      (!firm || planById.get(a.plan_id)?.firm_id === firm) &&
+      (!stage || a.stage === stage) &&
+      (!account || a.id === account),
+  );
+
+  if (accounts.length === 0) {
+    return (
+      <p className="text-zinc-500">
+        Primero cargá tus{" "}
+        <Link href="/cuentas" className="text-sky-400">
+          cuentas
+        </Link>{" "}
+        con el mismo número que en Tradovate, y después importá el CSV.
+      </p>
+    );
+  }
+
+  const trades = (await listTrades(visibleAccounts.map((a) => a.id))).filter((t) => {
+    const d = sessionDate(t.closed_at);
+    return (!from || d >= from) && (!to || d <= to);
+  });
+  const s = summarize(trades);
+  const accountById = new Map(accounts.map((a) => [a.id, a]));
+
+  const byDay = new Map<string, TradeRow[]>();
+  for (const t of trades) {
+    const d = sessionDate(t.closed_at);
+    byDay.set(d, [...(byDay.get(d) ?? []), t]);
+  }
+
+  const time = new Intl.DateTimeFormat("es-AR", {
+    timeZone: profile.timezone,
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  const dayLabel = (d: string) =>
+    new Intl.DateTimeFormat("es-AR", {
+      timeZone: "UTC",
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+    }).format(new Date(`${d}T00:00:00Z`));
+
+  return (
+    <>
+      <form className="flex flex-wrap items-end gap-3 text-sm">
+        <label className="flex flex-col gap-1">
+          Prop firm
+          <select name="firm" defaultValue={firm} className={inputClass}>
+            <option value="">Todas</option>
+            {firms.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1">
+          Etapa
+          <select name="stage" defaultValue={stage} className={inputClass}>
+            <option value="">Todas</option>
+            {(Object.keys(STAGE_LABEL) as Stage[]).map((k) => (
+              <option key={k} value={k}>
+                {STAGE_LABEL[k]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1">
+          Cuenta
+          <select name="account" defaultValue={account} className={inputClass}>
+            <option value="">Todas</option>
+            {accounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {firmById.get(planById.get(a.plan_id)?.firm_id ?? "")?.name} · {a.nickname ?? a.account_number}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1">
+          Desde
+          <input type="date" name="from" defaultValue={from} className={inputClass} />
+        </label>
+        <label className="flex flex-col gap-1">
+          Hasta
+          <input type="date" name="to" defaultValue={to} className={inputClass} />
+        </label>
+        <button className="rounded-md border border-zinc-700 px-4 py-2 hover:bg-zinc-900">Filtrar</button>
+        <Link href="/journal" className="py-2 text-zinc-500 hover:text-zinc-300">
+          Limpiar
+        </Link>
+      </form>
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        <Stat label="P&L bruto">
+          <Pnl value={s.pnl} />
+        </Stat>
+        <Stat label="Trades">{s.count}</Stat>
+        <Stat label="Días operados">{s.days}</Stat>
+        <Stat label="% ganadores">{s.winRate == null ? "—" : `${Math.round(s.winRate * 100)}%`}</Stat>
+        <Stat label="Profit factor">{s.profitFactor == null ? "—" : s.profitFactor.toFixed(2)}</Stat>
+      </div>
+
+      {trades.length === 0 ? (
+        <p className="text-sm text-zinc-500">No hay trades con estos filtros.</p>
+      ) : (
+        [...byDay.entries()].map(([day, ts]) => (
+          <section key={day} className="flex flex-col gap-2">
+            <h2 className="flex justify-between font-medium capitalize">
+              <span>{dayLabel(day)}</span>
+              <Pnl value={ts.reduce((a, t) => a + t.pnl, 0)} />
+            </h2>
+            <div className="overflow-x-auto rounded-lg border border-zinc-800">
+              <table className="w-full text-sm">
+                <thead className="text-left text-xs text-zinc-500">
+                  <tr>
+                    <th className="p-2">Hora</th>
+                    <th className="p-2">Cuenta</th>
+                    <th className="p-2">Contrato</th>
+                    <th className="p-2">Lado</th>
+                    <th className="p-2 text-right">Cant.</th>
+                    <th className="p-2 text-right">Entrada</th>
+                    <th className="p-2 text-right">Salida</th>
+                    <th className="p-2 text-right">Puntos</th>
+                    <th className="p-2 text-right">P&L</th>
+                    <th className="p-2">Setup</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-800">
+                  {ts.map((t) => {
+                    const a = accountById.get(t.account_id);
+                    return (
+                      <tr key={t.id} className="hover:bg-zinc-900">
+                        <td className="p-2 tabular-nums">
+                          <Link href={`/journal/${t.id}`} className="hover:underline">
+                            {time.format(new Date(t.opened_at))}–{time.format(new Date(t.closed_at))}
+                          </Link>
+                        </td>
+                        <td className="p-2 text-zinc-400">{a?.nickname ?? a?.account_number}</td>
+                        <td className="p-2">{t.contract}</td>
+                        <td className="p-2">
+                          <Badge tone={t.direction === "long" ? "emerald" : "red"}>
+                            {t.direction === "long" ? "Long" : "Short"}
+                          </Badge>
+                        </td>
+                        <td className="p-2 text-right tabular-nums">{t.qty}</td>
+                        <td className="p-2 text-right tabular-nums">{Number(t.entry_price).toFixed(2)}</td>
+                        <td className="p-2 text-right tabular-nums">{Number(t.exit_price).toFixed(2)}</td>
+                        <td className="p-2 text-right tabular-nums">{t.points.toFixed(2)}</td>
+                        <td className="p-2 text-right">
+                          <Pnl value={t.pnl} />
+                        </td>
+                        <td className="p-2 text-zinc-400">
+                          <Link href={`/journal/${t.id}`} className="hover:underline">
+                            {t.setup ?? (t.notes ? "Ver nota" : "Agregar")}
+                          </Link>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        ))
+      )}
+    </>
+  );
+}
+
+export default function JournalPage({ searchParams }: PageProps<"/journal">) {
+  return (
+    <>
+      <Nav />
+      <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-2xl font-semibold">Journal</h1>
+            <p className="text-sm text-zinc-500">
+              Días agrupados por sesión de CME (arranca 18:00 Nueva York). P&L sin comisiones.
+            </p>
+          </div>
+          <Link
+            href="/journal/importar"
+            className="rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium hover:bg-emerald-500"
+          >
+            Importar CSV
+          </Link>
+        </div>
+        <Suspense fallback={<p className="text-zinc-600">Cargando…</p>}>
+          <Journal searchParams={searchParams} />
+        </Suspense>
+      </main>
+    </>
+  );
+}
