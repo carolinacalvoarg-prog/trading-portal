@@ -41,7 +41,7 @@ de entorno (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`).
 - `src/app/cuentas`: cuentas por plan, con filtros por firm, etapa y estado.
 - `src/app/journal`: journal con filtros por firm, etapa, cuenta y fechas; import del CSV
   "Orders" de Tradovate y notas por trade.
-- `src/lib/tradovate.ts`: parseo del CSV y armado de trades (de posición 0 a 0), P&L por
+- `src/lib/tradovate.ts`: parseo de órdenes (CSV de Tradovate o lista pegada de Volumetrica) y armado de trades (de posición 0 a 0), P&L por
   valor del punto de cada contrato.
 - `src/lib/journal.ts`: consultas, resumen y día de sesión de CME (arranca 18:00 NY).
 - `src/lib/propfirms.ts`: tipos, lista de reglas (`RULE_FIELDS`) y consultas.

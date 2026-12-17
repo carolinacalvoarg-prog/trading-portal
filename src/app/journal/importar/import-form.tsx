@@ -3,20 +3,42 @@
 import { useActionState } from "react";
 import Link from "next/link";
 import { Field, inputClass } from "@/components/fields";
-import { importTradovate, type ImportState } from "../actions";
+import { importOrders, type ImportState } from "../actions";
 
-export function ImportForm({ timezoneSelect }: { timezoneSelect: React.ReactNode }) {
-  const [state, action, pending] = useActionState<ImportState, FormData>(importTradovate, {});
+export function ImportForm({
+  timezoneSelect,
+  accounts,
+}: {
+  timezoneSelect: React.ReactNode;
+  accounts: { id: string; label: string }[];
+}) {
+  const [state, action, pending] = useActionState<ImportState, FormData>(importOrders, {});
   const r = state.result;
   return (
     <div className="flex flex-col gap-6">
       <form action={action} className="flex flex-col gap-4">
-        <Field label="CSV de Tradovate (Orders)">
-          <input name="file" type="file" accept=".csv,text/csv" required className={inputClass} />
+        <Field
+          label="Cuenta"
+          help="Obligatoria para Volumetrica (la lista no dice la cuenta). Con Tradovate, dejala en automático: usa el número de cuenta del CSV."
+        >
+          <select name="account_id" defaultValue="" className={inputClass}>
+            <option value="">Automático (según el CSV)</option>
+            {accounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Pegá la tabla (Volumetrica / NYS o Wall Street Funded)" help="Copiá la tabla completa desde la web, con la fila de títulos. Si tiene varias páginas, pegalas todas juntas.">
+          <textarea name="pasted" rows={8} className={`${inputClass} font-mono text-xs`} placeholder="#	Símbolo	Hora de inserción	Hora de ejecución	…" />
+        </Field>
+        <Field label="…o subí el CSV de Tradovate (Orders)">
+          <input name="file" type="file" accept=".csv,.tsv,.txt,text/csv" className={inputClass} />
         </Field>
         <Field
-          label="Zona horaria de las horas del CSV"
-          help="La que tenés configurada en Tradovate. Si los horarios quedan corridos, reimportá el mismo archivo con otra: se corrigen."
+          label="Zona horaria de las horas"
+          help="La que muestra tu plataforma. Si los horarios quedan corridos, reimportá lo mismo con otra: se corrigen."
         >
           {timezoneSelect}
         </Field>
@@ -39,7 +61,7 @@ export function ImportForm({ timezoneSelect }: { timezoneSelect: React.ReactNode
       {r && !pending && (
         <div className="flex flex-col gap-2 rounded-lg border border-zinc-800 p-4 text-sm">
           <p>
-            {r.fillsInFile} órdenes ejecutadas en el archivo, {r.newFills} nuevas.{" "}
+            {r.fillsInFile} filas leídas (órdenes o trades), {r.newFills} nuevas.{" "}
             {r.accounts.length > 0 && (
               <>
                 {r.trades} trades en {r.accounts.join(", ")}.{" "}

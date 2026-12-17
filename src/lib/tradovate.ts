@@ -1,5 +1,5 @@
 /**
- * Import del CSV "Orders" de Tradovate y armado de trades.
+ * Import de órdenes (Tradovate "Orders" CSV o lista de órdenes de Volumetrica) y armado de trades.
  * Funciones puras (sin Supabase) para poder probarlas aparte.
  */
 
@@ -48,8 +48,8 @@ export type Trade = {
   fills_count: number;
 };
 
-/** Parser CSV mínimo con comillas ("105,212.00"). */
-export function parseCsv(text: string): string[][] {
+/** Parser CSV mínimo con comillas ("105,212.00"). El separador puede ser coma, punto y coma o tab. */
+export function parseCsv(text: string, delimiter = ","): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = "";
@@ -64,7 +64,7 @@ export function parseCsv(text: string): string[][] {
       } else if (c === '"') quoted = false;
       else cell += c;
     } else if (c === '"') quoted = true;
-    else if (c === ",") {
+    else if (c === delimiter) {
       row.push(cell);
       cell = "";
     } else if (c === "\n" || c === "\r") {
@@ -82,7 +82,10 @@ export function parseCsv(text: string): string[][] {
 
 /** Convierte "MM/DD/YYYY HH:mm:ss" en la zona horaria dada a ISO UTC. */
 export function zonedToUtc(value: string, timeZone: string): string | null {
-  const m = value.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  const m = value
+    .trim()
+    .replace(",", " ")
+    .match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
   if (!m) return null;
   const [, mo, d, y, h, mi, s] = m.map(Number);
   const asUtc = Date.UTC(y, mo - 1, d, h, mi, s || 0);
@@ -108,31 +111,81 @@ export function zonedToUtc(value: string, timeZone: string): string | null {
   return new Date(t).toISOString();
 }
 
-export type ParseResult = { fills: Fill[]; skipped: number; error?: string };
+export type ParseResult = {
+  fills: Fill[];
+  skipped: number;
+  format?: "tradovate" | "volumetrica";
+  error?: string;
+};
 
-const REQUIRED = ["Account", "Order ID", "B/S", "Contract", "Product", "Status", "Fill Time"];
+const TRADOVATE_REQUIRED = ["Account", "Order ID", "B/S", "Contract", "Product", "Status", "Fill Time"];
 
-/** Lee el CSV de órdenes y devuelve solo las ejecutadas. */
+// Volumetrica (NYS Markets y otras): columnas en español o inglés.
+const VOLUMETRICA = {
+  id: ["#", "ID", "Id"],
+  symbol: ["Símbolo", "Simbolo", "Symbol"],
+  time: ["Hora de ejecución", "Hora de ejecucion", "Execution Time", "Fill Time"],
+  status: ["Estado", "Status"],
+  price: ["Precio de ejecución", "Precio de ejecucion", "Execution Price", "Fill Price"],
+  qty: ["Cant. ejecutada", "Executed Qty", "Filled Qty"],
+  type: ["Tipo de orden", "Order Type", "Type"],
+};
+const FILLED = ["filled", "ejecutado", "ejecutada", "executed"];
+
+const number = (v: string) => Number(v.replace(/[,\s]/g, ""));
+
+/** "/MNQH27:XCME" → contrato "MNQH27", producto "MNQ". */
+export function splitSymbol(raw: string): { contract: string; product: string } {
+  const contract = raw.trim().replace(/^\//, "").replace(/:.*$/, "");
+  const m = contract.match(/^([A-Z0-9]+?)[FGHJKMNQUVXZ]\d{1,2}$/);
+  return { contract, product: m ? m[1] : contract };
+}
+
+function detectDelimiter(text: string): string {
+  const head = text.split(/\r?\n/).slice(0, 10).join("\n");
+  if (head.includes("\t")) return "\t";
+  return head.split(";").length > head.split(",").length ? ";" : ",";
+}
+
+/**
+ * Lee órdenes ejecutadas. Detecta el formato (Tradovate o Volumetrica) y el separador
+ * (coma, punto y coma o tab, para tablas pegadas desde la web).
+ */
 export function parseOrders(text: string, timeZone: string): ParseResult {
-  const rows = parseCsv(text);
+  const rows = parseCsv(text, detectDelimiter(text));
   if (rows.length === 0 || (rows.length === 1 && rows[0].length === 1)) {
     // Tradovate a veces exporta un archivo que solo dice "undefined" (falla del export).
     return {
       fills: [],
       skipped: 0,
       error:
-        "El archivo no tiene datos: la exportación de Tradovate falló. Volvé a exportar con un rango de fechas más corto.",
+        "El archivo no tiene datos: la exportación falló. Volvé a exportar con un rango de fechas más corto.",
     };
   }
-  const header = rows[0].map((h) => h.trim());
-  const missing = REQUIRED.filter((h) => !header.includes(h));
-  if (missing.length) {
+
+  // La fila de títulos puede no ser la primera (ej. "Lista de órdenes" arriba).
+  const clean = (r: string[]) => r.map((h) => h.trim());
+  const isTradovate = (h: string[]) => TRADOVATE_REQUIRED.every((c) => h.includes(c));
+  const headerIdx = rows.slice(0, 10).findIndex((r) => {
+    const h = clean(r);
+    return isTradovate(h) || VOLUMETRICA.symbol.some((c) => h.includes(c));
+  });
+  if (headerIdx === -1) {
     return {
       fills: [],
       skipped: 0,
-      error: `No parece el CSV de Orders de Tradovate (faltan columnas: ${missing.join(", ")}).`,
+      error:
+        "No reconozco el formato. Subí el CSV de Orders de Tradovate o pegá la lista de órdenes de Volumetrica con sus títulos.",
     };
   }
+  const header = clean(rows[headerIdx]);
+  const body = rows.slice(headerIdx + 1);
+  return isTradovate(header)
+    ? parseTradovate(header, body, timeZone)
+    : parseVolumetrica(header, body, timeZone);
+}
+
+function parseTradovate(header: string[], body: string[][], timeZone: string): ParseResult {
   const col = (r: string[], name: string) => (r[header.indexOf(name)] ?? "").trim();
   const firstOf = (r: string[], names: string[]) => {
     for (const n of names) {
@@ -141,11 +194,10 @@ export function parseOrders(text: string, timeZone: string): ParseResult {
     }
     return "";
   };
-  const number = (v: string) => Number(v.replace(/,/g, ""));
 
   const fills: Fill[] = [];
   let skipped = 0;
-  for (const r of rows.slice(1)) {
+  for (const r of body) {
     if (col(r, "Status").toLowerCase() !== "filled") {
       skipped++;
       continue;
@@ -170,7 +222,59 @@ export function parseOrders(text: string, timeZone: string): ParseResult {
       order_type: header.includes("Type") ? col(r, "Type") || null : null,
     });
   }
-  return { fills, skipped };
+  return { fills, skipped, format: "tradovate" };
+}
+
+function parseVolumetrica(header: string[], body: string[][], timeZone: string): ParseResult {
+  const idx = (names: string[]) => header.findIndex((h) => names.includes(h));
+  const at = {
+    id: idx(VOLUMETRICA.id),
+    symbol: idx(VOLUMETRICA.symbol),
+    time: idx(VOLUMETRICA.time),
+    status: idx(VOLUMETRICA.status),
+    price: idx(VOLUMETRICA.price),
+    qty: idx(VOLUMETRICA.qty),
+    type: idx(VOLUMETRICA.type),
+  };
+  if ([at.id, at.symbol, at.time, at.status, at.price, at.qty].includes(-1)) {
+    return {
+      fills: [],
+      skipped: 0,
+      error:
+        "A la lista de Volumetrica le faltan columnas (#, Símbolo, Hora de ejecución, Estado, Precio de ejecución o Cant. ejecutada).",
+    };
+  }
+  const get = (r: string[], i: number) => (i >= 0 ? (r[i] ?? "").trim() : "");
+
+  const fills: Fill[] = [];
+  let skipped = 0;
+  for (const r of body) {
+    if (!FILLED.includes(get(r, at.status).toLowerCase())) {
+      skipped++;
+      continue;
+    }
+    const signed = number(get(r, at.qty));
+    const price = number(get(r, at.price));
+    const filledAt = zonedToUtc(get(r, at.time), timeZone);
+    const id = get(r, at.id);
+    if (!signed || !Number.isFinite(signed) || !(price > 0) || !filledAt || !id) {
+      skipped++;
+      continue;
+    }
+    const { contract, product } = splitSymbol(get(r, at.symbol));
+    fills.push({
+      account_number: "", // la lista no trae la cuenta: se elige al importar
+      order_id: id,
+      side: signed > 0 ? "buy" : "sell",
+      contract,
+      product,
+      qty: Math.abs(signed),
+      price,
+      filled_at: filledAt,
+      order_type: get(r, at.type) || null,
+    });
+  }
+  return { fills, skipped, format: "volumetrica" };
 }
 
 type Leg = { side: "buy" | "sell"; qty: number; price: number; at: string };
@@ -251,4 +355,73 @@ function toTrade(contract: string, product: string, key: string, legs: Leg[], ma
 function round(n: number, d: number) {
   const f = 10 ** d;
   return Math.round(n * f) / f;
+}
+
+/**
+ * Tabla de trades cerrados (Wall Street Funded y plataformas parecidas), pegada desde la web.
+ * Cada trade empieza con un Ticket (UUID); la dirección suele venir en otra línea y la tabla
+ * puede repetir títulos o traer texto de paginación, así que se lee por tokens.
+ */
+export function looksLikeClosedTrades(text: string): boolean {
+  const head = text.slice(0, 2000);
+  return /Ticket/i.test(head) && /(Direcci[oó]n|Direction)/i.test(head) && /(Hora de apertura|Open Time)/i.test(head);
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** "17-12-2026, 15:45:49" (día-mes-año) → ISO UTC. */
+function dmyToUtc(value: string, timeZone: string): string | null {
+  const m = value.trim().match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}),?\s+(\d{1,2}:\d{2}(?::\d{2})?)$/);
+  if (!m) return null;
+  return zonedToUtc(`${m[2]}/${m[1]}/${m[3]} ${m[4]}`, timeZone);
+}
+
+export function parseClosedTrades(
+  text: string,
+  timeZone: string,
+): { trades: Trade[]; skipped: number; error?: string } {
+  const tokens = text
+    .split(/[\t\r\n]+/)
+    .map((t) => t.trim())
+    .filter((t) => t !== "");
+  const trades: Trade[] = [];
+  let skipped = 0;
+  for (let i = 0; i < tokens.length; i++) {
+    if (!UUID.test(tokens[i])) continue;
+    // Ticket, Símbolo, Dirección, SL, TP, apertura, precio, cierre, precio, duración, lotes, comisiones, P&L
+    const t = tokens.slice(i, i + 13);
+    const [ticket, symbol, dir, , , openAt, openPx, closeAt, closePx, , lots, fees, pnlRaw] = t;
+    const direction = dir?.toUpperCase() === "BUY" ? "long" : dir?.toUpperCase() === "SELL" ? "short" : null;
+    const opened = openAt ? dmyToUtc(openAt, timeZone) : null;
+    const closed = closeAt ? dmyToUtc(closeAt, timeZone) : null;
+    const entry = number(openPx ?? "");
+    const exit = number(closePx ?? "");
+    const qty = number(lots ?? "");
+    const pnl = number((pnlRaw ?? "").replace(/\$/g, "")) - (number((fees ?? "0").replace(/\$/g, "")) || 0);
+    if (t.length < 13 || !direction || !opened || !closed || !(entry > 0) || !(exit > 0) || !(qty > 0) || !Number.isFinite(pnl)) {
+      skipped++;
+      continue;
+    }
+    const { contract, product } = splitSymbol(symbol);
+    const points = direction === "long" ? exit - entry : entry - exit;
+    trades.push({
+      trade_key: `t:${ticket.toLowerCase()}`,
+      contract,
+      product,
+      direction,
+      qty,
+      entry_price: round(entry, 6),
+      exit_price: round(exit, 6),
+      opened_at: opened,
+      closed_at: closed,
+      points: round(points, 6),
+      pnl: round(pnl, 2),
+      fills_count: 2,
+    });
+    i += 12;
+  }
+  if (trades.length === 0) {
+    return { trades, skipped, error: "No encontré trades cerrados en la tabla pegada." };
+  }
+  return { trades, skipped };
 }
