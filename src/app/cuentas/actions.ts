@@ -93,3 +93,16 @@ export async function deleteAccount(id: string): Promise<FormState> {
   revalidatePath("/cuentas", "layout");
   redirect("/cuentas");
 }
+
+/** Borra todas las operaciones (órdenes y trades) de una cuenta; la cuenta queda. */
+export async function clearAccountTrades(id: string): Promise<FormState> {
+  const { supabase, user } = await getUser();
+  if (!user) return SESSION_ERROR;
+  if (!isUuid(id)) return { error: "Cuenta inválida." };
+  const { error: e1 } = await supabase.from("trades").delete().eq("account_id", id);
+  const { error: e2 } = await supabase.from("fills").delete().eq("account_id", id);
+  if (e1 || e2) return { error: "No se pudieron borrar las operaciones. Probá de nuevo." };
+  revalidatePath("/journal", "layout");
+  revalidatePath("/cuentas", "layout");
+  return { ok: true };
+}
