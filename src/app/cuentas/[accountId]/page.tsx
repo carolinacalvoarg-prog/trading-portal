@@ -6,7 +6,10 @@ import { isUuid } from "@/lib/form";
 import { listAccounts, listFirms, listPlans } from "@/lib/propfirms";
 import { Nav } from "../../nav";
 import { AccountFields } from "../account-fields";
-import { clearAccountTrades, deleteAccount, updateAccount } from "../actions";
+import { Field, inputClass } from "@/components/fields";
+import { accountBalance, pnlByAccount } from "@/lib/journal";
+import { formatUsd } from "@/lib/propfirms";
+import { clearAccountTrades, deleteAccount, setBalance, updateAccount } from "../actions";
 
 async function AccountEditor({ params }: { params: Promise<{ accountId: string }> }) {
   const { accountId } = await params;
@@ -16,6 +19,9 @@ async function AccountEditor({ params }: { params: Promise<{ accountId: string }
   if (!account) notFound();
   const plan = plans.find((p) => p.id === account.plan_id);
   const firm = firms.find((f) => f.id === plan?.firm_id);
+  const pnl = await pnlByAccount([account.id]);
+  const balance = accountBalance(account, pnl);
+  const computed = account.starting_balance + (pnl.get(account.id) ?? 0);
 
   return (
     <>
@@ -36,6 +42,25 @@ async function AccountEditor({ params }: { params: Promise<{ accountId: string }
       <ActionForm action={updateAccount.bind(null, account.id)}>
         <AccountFields firms={firms} plans={plans} account={account} />
       </ActionForm>
+      <section className="flex flex-col gap-3 rounded-lg border border-zinc-800 p-4">
+        <h2 className="font-medium">Saldo</h2>
+        <p className="text-sm text-zinc-400">
+          Calculado: {formatUsd(computed)} (inicial + P&L de los trades)
+          {account.balance_adjustment !== 0 && <> · ajuste manual {formatUsd(account.balance_adjustment)}</>}.
+          Si no coincide con la plataforma, poné el saldo real: la diferencia queda como ajuste y los trades
+          nuevos se suman encima. Vacío vuelve al calculado.
+        </p>
+        <ActionForm action={setBalance.bind(null, account.id)} className="flex flex-wrap items-end gap-4">
+          <Field label="Saldo actual (USD)">
+            <input
+              name="balance"
+              inputMode="decimal"
+              defaultValue={String(Math.round(balance * 100) / 100)}
+              className={inputClass}
+            />
+          </Field>
+        </ActionForm>
+      </section>
       <div className="flex flex-col gap-3 border-t border-zinc-800 pt-4">
         <p className="text-sm text-zinc-400">
           Borrar operaciones vacía el journal de esta cuenta (órdenes y trades) y deja la cuenta. Sirve para

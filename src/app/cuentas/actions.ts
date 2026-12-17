@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import type { FormState } from "@/components/action-form";
 import { isUuid, num, text } from "@/lib/form";
 import { STAGE_LABEL, STATUS_LABEL } from "@/lib/propfirms";
+import { pnlByAccount } from "@/lib/journal";
 import { getUser } from "@/lib/supabase/server";
 
 const SESSION_ERROR = { error: "Sesión vencida. Volvé a ingresar." };
@@ -103,6 +104,33 @@ export async function clearAccountTrades(id: string): Promise<FormState> {
   const { error: e2 } = await supabase.from("fills").delete().eq("account_id", id);
   if (e1 || e2) return { error: "No se pudieron borrar las operaciones. Probá de nuevo." };
   revalidatePath("/journal", "layout");
+  revalidatePath("/cuentas", "layout");
+  return { ok: true };
+}
+
+/** Corrige el saldo actual: guarda la diferencia con el calculado como ajuste. Vacío = volver al calculado. */
+export async function setBalance(id: string, _prev: FormState, fd: FormData): Promise<FormState> {
+  const { supabase, user } = await getUser();
+  if (!user) return SESSION_ERROR;
+  if (!isUuid(id)) return { error: "Cuenta inválida." };
+  const balance = num(fd, "balance");
+  if (balance != null && !Number.isFinite(balance)) return { error: "Saldo inválido." };
+  let adjustment = 0;
+  if (balance != null) {
+    const { data: acc } = await supabase.from("accounts").select("starting_balance").eq("id", id).maybeSingle();
+    if (!acc) return { error: "Cuenta inválida." };
+    const pnl = (await pnlByAccount([id])).get(id) ?? 0;
+    adjustment = Math.round((balance - Number(acc.starting_balance) - pnl) * 100) / 100;
+  }
+  const { error } = await supabase.from("accounts").update({ balance_adjustment: adjustment }).eq("id", id);
+  if (error) {
+    return {
+      error:
+        error.code === "42703" || error.code === "PGRST204"
+          ? "Falta correr la migración 0005_saldo en Supabase."
+          : "No se pudo guardar. Probá de nuevo.",
+    };
+  }
   revalidatePath("/cuentas", "layout");
   return { ok: true };
 }

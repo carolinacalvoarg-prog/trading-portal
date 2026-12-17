@@ -12,6 +12,7 @@ import {
   type AccountStatus,
   type Stage,
 } from "@/lib/propfirms";
+import { accountBalance, pnlByAccount } from "@/lib/journal";
 import { Nav } from "../nav";
 import { AccountFields } from "./account-fields";
 import { createAccount } from "./actions";
@@ -70,6 +71,8 @@ async function Accounts({ searchParams }: { searchParams: Promise<Search> }) {
       (statusFilter === "all" || a.status === statusFilter)
     );
   });
+
+  const pnl = await pnlByAccount(filtered.map((a) => a.id));
 
   const url = (over: Record<string, string>) => {
     const q = new URLSearchParams(
@@ -149,6 +152,16 @@ async function Accounts({ searchParams }: { searchParams: Promise<Search> }) {
                         <span className="text-sm text-zinc-500">
                           {planById.get(a.plan_id)?.name} · {formatUsd(a.starting_balance)}
                         </span>
+                        <span className="text-sm">
+                          <span className="text-zinc-500">Saldo </span>
+                          <span
+                            className={
+                              accountBalance(a, pnl) >= a.starting_balance ? "text-emerald-400" : "text-red-400"
+                            }
+                          >
+                            {formatUsd(accountBalance(a, pnl))}
+                          </span>
+                        </span>
                         <span className="ml-auto flex gap-2">
                           <Badge tone={a.stage === "funded" ? "amber" : "zinc"}>
                             {STAGE_LABEL[a.stage]}
@@ -163,12 +176,17 @@ async function Accounts({ searchParams }: { searchParams: Promise<Search> }) {
           ))
       )}
 
-      <section className="rounded-lg border border-zinc-800 p-4">
-        <h2 className="mb-4 font-medium">Nueva cuenta</h2>
-        <ActionForm action={createAccount} submitLabel="Crear cuenta" resetOnSuccess>
-          <AccountFields firms={firms} plans={plans} />
-        </ActionForm>
-      </section>
+      <details className="group rounded-lg border border-zinc-800">
+        <summary className="w-fit cursor-pointer list-none rounded-md m-4 bg-emerald-600 px-4 py-2 text-sm font-medium hover:bg-emerald-500 group-open:hidden">
+          + Nueva cuenta
+        </summary>
+        <div className="p-4">
+          <h2 className="mb-4 font-medium">Nueva cuenta</h2>
+          <ActionForm action={createAccount} submitLabel="Crear cuenta" resetOnSuccess>
+            <AccountFields firms={firms} plans={plans} />
+          </ActionForm>
+        </div>
+      </details>
     </>
   );
 }
