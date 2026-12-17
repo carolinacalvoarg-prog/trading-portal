@@ -1,11 +1,9 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
-import { Badge } from "@/components/fields";
 import {
   STAGE_LABEL,
   STATUS_LABEL,
-  formatUsd,
   listAccounts,
   listFirms,
   listPlans,
@@ -15,16 +13,10 @@ import {
 import { accountBalance, pnlByAccount } from "@/lib/journal";
 import { Nav } from "../nav";
 import { AccountFields } from "./account-fields";
+import { AccountsTable } from "./accounts-table";
 import { createAccount } from "./actions";
 
 type Search = { [key: string]: string | string[] | undefined };
-
-const STATUS_TONE: Record<AccountStatus, "emerald" | "sky" | "red" | "zinc"> = {
-  active: "emerald",
-  passed: "sky",
-  failed: "red",
-  closed: "zinc",
-};
 
 function Chip({
   href,
@@ -98,6 +90,17 @@ async function Accounts({ searchParams }: { searchParams: Promise<Search> }) {
 
   return (
     <>
+      <details className="group rounded-lg border border-zinc-800 open:p-0 [&:not([open])]:border-0">
+        <summary className="ml-auto w-fit cursor-pointer list-none rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium hover:bg-emerald-500 group-open:hidden">
+          + Nueva cuenta
+        </summary>
+        <div className="p-4">
+          <h2 className="mb-4 font-medium">Nueva cuenta</h2>
+          <ActionForm action={createAccount} submitLabel="Crear cuenta" resetOnSuccess>
+            <AccountFields firms={firms} plans={plans} />
+          </ActionForm>
+        </div>
+      </details>
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap gap-2">
           <Chip href={url({ firm: "" })} active={!firmFilter}>
@@ -133,60 +136,24 @@ async function Accounts({ searchParams }: { searchParams: Promise<Search> }) {
       {filtered.length === 0 ? (
         <p className="text-sm text-zinc-500">No hay cuentas con estos filtros.</p>
       ) : (
-        firms
-          .filter((f) => filtered.some((a) => planById.get(a.plan_id)?.firm_id === f.id))
-          .map((f) => (
-            <section key={f.id} className="flex flex-col gap-2">
-              <h2 className="font-medium">{f.name}</h2>
-              <ul className="divide-y divide-zinc-800 rounded-lg border border-zinc-800">
-                {filtered
-                  .filter((a) => planById.get(a.plan_id)?.firm_id === f.id)
-                  .map((a) => (
-                    <li key={a.id}>
-                      <Link
-                        href={`/cuentas/${a.id}`}
-                        className="flex flex-wrap items-center gap-3 p-3 hover:bg-zinc-900"
-                      >
-                        <span className="font-mono text-sm">{a.account_number}</span>
-                        {a.nickname && <span className="text-sm text-zinc-400">{a.nickname}</span>}
-                        <span className="text-sm text-zinc-500">
-                          {planById.get(a.plan_id)?.name} · {formatUsd(a.starting_balance)}
-                        </span>
-                        <span className="text-sm">
-                          <span className="text-zinc-500">Saldo </span>
-                          <span
-                            className={
-                              accountBalance(a, pnl) >= a.starting_balance ? "text-emerald-400" : "text-red-400"
-                            }
-                          >
-                            {formatUsd(accountBalance(a, pnl))}
-                          </span>
-                        </span>
-                        <span className="ml-auto flex gap-2">
-                          <Badge tone={a.stage === "funded" ? "amber" : "zinc"}>
-                            {STAGE_LABEL[a.stage]}
-                          </Badge>
-                          <Badge tone={STATUS_TONE[a.status]}>{STATUS_LABEL[a.status]}</Badge>
-                        </span>
-                      </Link>
-                    </li>
-                  ))}
-              </ul>
-            </section>
-          ))
+        <AccountsTable
+          rows={firms.flatMap((f) =>
+            filtered
+              .filter((a) => planById.get(a.plan_id)?.firm_id === f.id)
+              .map((a) => {
+                const balance = accountBalance(a, pnl);
+                return {
+                  ...a,
+                  firmName: f.name,
+                  planName: planById.get(a.plan_id)?.name ?? "",
+                  balance,
+                  pnl: balance - a.starting_balance,
+                };
+              }),
+          )}
+        />
       )}
 
-      <details className="group rounded-lg border border-zinc-800">
-        <summary className="w-fit cursor-pointer list-none rounded-md m-4 bg-emerald-600 px-4 py-2 text-sm font-medium hover:bg-emerald-500 group-open:hidden">
-          + Nueva cuenta
-        </summary>
-        <div className="p-4">
-          <h2 className="mb-4 font-medium">Nueva cuenta</h2>
-          <ActionForm action={createAccount} submitLabel="Crear cuenta" resetOnSuccess>
-            <AccountFields firms={firms} plans={plans} />
-          </ActionForm>
-        </div>
-      </details>
     </>
   );
 }
@@ -195,7 +162,7 @@ export default function CuentasPage({ searchParams }: PageProps<"/cuentas">) {
   return (
     <>
       <Nav />
-      <main className="mx-auto flex w-full max-w-4xl flex-col gap-6 p-6">
+      <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-6">
         <h1 className="text-2xl font-semibold">Cuentas</h1>
         <Suspense fallback={<p className="text-zinc-600">Cargando…</p>}>
           <Accounts searchParams={searchParams} />
