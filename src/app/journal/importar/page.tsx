@@ -5,11 +5,24 @@ import { Nav } from "../../nav";
 import { ImportForm } from "./import-form";
 import { TimeZoneSelect } from "@/components/timezone-select";
 import { inputClass } from "@/components/fields";
+import { listAccounts, listFirms, listPlans } from "@/lib/propfirms";
 
 async function Form() {
-  const { profile } = await getProfile();
+  const [{ profile }, firms, plans, accounts] = await Promise.all([
+    getProfile(),
+    listFirms(),
+    listPlans(),
+    listAccounts(),
+  ]);
+  const firmOf = (planId: string) =>
+    firms.find((f) => f.id === plans.find((p) => p.id === planId)?.firm_id)?.name ?? "";
+  const options = accounts
+    .filter((a) => a.status === "active")
+    .map((a) => ({ id: a.id, label: `${firmOf(a.plan_id)} · ${a.nickname ?? a.account_number}` }))
+    .sort((x, y) => x.label.localeCompare(y.label));
   return (
     <ImportForm
+      accounts={options}
       timezoneSelect={
         <TimeZoneSelect name="timezone" defaultValue={profile.timezone} className={inputClass} />
       }
@@ -26,9 +39,10 @@ export default function ImportPage() {
           <Link href="/journal" className="text-sm text-zinc-500 hover:text-zinc-300">
             ← Journal
           </Link>
-          <h1 className="text-2xl font-semibold">Importar de Tradovate</h1>
+          <h1 className="text-2xl font-semibold">Importar órdenes</h1>
           <p className="text-sm text-zinc-500">
-            En Tradovate: Orders → exportar CSV. Se toman solo las órdenes ejecutadas y se
+            Tradovate: Orders → exportar CSV. Volumetrica (NYS Markets): copiá la lista de
+            órdenes y pegala, eligiendo la cuenta. Se toman solo las órdenes ejecutadas y se
             arman los trades (de posición 0 a 0). Podés importar el mismo período varias veces
             sin duplicar. Si elegiste mal la zona horaria, volvé a importar el mismo archivo con la correcta y se corrigen los horarios.
           </p>
