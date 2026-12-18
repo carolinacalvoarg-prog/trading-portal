@@ -52,6 +52,37 @@ function Money({ value, signed = false }: { value: number; signed?: boolean }) {
   );
 }
 
+function PayoutDays({ p, wide = false }: { p: DaysProgress | null; wide?: boolean }) {
+  if (!p) return <span className="text-zinc-600">—</span>;
+  const daysOk = p.done >= p.required;
+  const shown = Math.min(p.done, p.required);
+  return (
+    <div className={`flex flex-col gap-1 ${wide ? "w-full" : "w-32"}`}>
+      {p.required > 0 && (
+        <>
+          <span
+            className={`tabular-nums ${daysOk ? "text-emerald-400" : ""}`}
+            title={`Cuenta ${p.criterion}${p.since ? ` desde el retiro del ${p.since}` : ""}.`}
+          >
+            {shown}/{p.required} días{daysOk && " ✓"}
+          </span>
+          <span className="h-1.5 overflow-hidden rounded-full bg-zinc-800">
+            <span
+              className={`block h-full rounded-full ${daysOk ? "bg-emerald-500" : "bg-sky-500"}`}
+              style={{ width: `${(shown / p.required) * 100}%` }}
+            />
+          </span>
+        </>
+      )}
+      {p.bufferLeft != null && (
+        <span className={`text-xs ${p.bufferLeft === 0 ? "text-emerald-400" : "text-amber-400"}`}>
+          {p.bufferLeft === 0 ? "Colchón ✓" : `Colchón: faltan ${formatUsd(p.bufferLeft)}`}
+        </span>
+      )}
+    </div>
+  );
+}
+
 /**
  * Columnas de la tabla de cuentas. Para sumar una columna nueva (días para el retiro,
  * salud de la cuenta, etc.) se agrega una entrada acá y el dato en AccountRow.
@@ -87,37 +118,7 @@ const COLUMNS: Column[] = [
   },
   {
     label: "Retiro",
-    cell: (a) => {
-      const p = a.payoutDays;
-      if (!p) return <span className="text-zinc-600">—</span>;
-      const daysOk = p.done >= p.required;
-      const shown = Math.min(p.done, p.required);
-      return (
-        <div className="flex w-32 flex-col gap-1">
-          {p.required > 0 && (
-            <>
-              <span
-                className={`tabular-nums ${daysOk ? "text-emerald-400" : ""}`}
-                title={`Cuenta ${p.criterion}${p.since ? ` desde el retiro del ${p.since}` : ""}.`}
-              >
-                {shown}/{p.required} días{daysOk && " ✓"}
-              </span>
-              <span className="h-1.5 overflow-hidden rounded-full bg-zinc-800">
-                <span
-                  className={`block h-full rounded-full ${daysOk ? "bg-emerald-500" : "bg-sky-500"}`}
-                  style={{ width: `${(shown / p.required) * 100}%` }}
-                />
-              </span>
-            </>
-          )}
-          {p.bufferLeft != null && (
-            <span className={`text-xs ${p.bufferLeft === 0 ? "text-emerald-400" : "text-amber-400"}`}>
-              {p.bufferLeft === 0 ? "Colchón ✓" : `Colchón: faltan ${formatUsd(p.bufferLeft)}`}
-            </span>
-          )}
-        </div>
-      );
-    },
+    cell: (a) => <PayoutDays p={a.payoutDays} />,
   },
   {
     label: "Saldo",
@@ -149,11 +150,66 @@ const COLUMNS: Column[] = [
   },
 ];
 
+/** Vista de celular: una ficha por cuenta con lo importante a la vista. */
+function AccountCard({ a }: { a: AccountRow }) {
+  return (
+    <Link
+      href={`/cuentas/${a.id}`}
+      className="flex flex-col gap-3 rounded-xl border border-zinc-800 p-4 active:bg-zinc-900"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-col">
+          <span className="truncate font-medium">{a.nickname ?? a.account_number}</span>
+          <span className="truncate text-xs text-zinc-500">
+            {a.firmName} · {a.planName}
+          </span>
+        </div>
+        <div className="flex shrink-0 gap-1">
+          <Badge tone={a.stage === "funded" ? "amber" : "zinc"}>{STAGE_LABEL[a.stage]}</Badge>
+          {a.status !== "active" && <Badge tone={STATUS_TONE[a.status]}>{STATUS_LABEL[a.status]}</Badge>}
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-3 text-sm">
+        <div className="flex flex-col">
+          <span className="text-xs text-zinc-500">Saldo</span>
+          <span className="text-lg font-semibold">
+            <Money value={a.balance} />
+          </span>
+          {a.withdrawn > 0 && (
+            <span className="text-xs text-violet-400">retirado {formatUsd(a.withdrawn)}</span>
+          )}
+        </div>
+        <div className="flex flex-col items-end">
+          <span className="text-xs text-zinc-500">Resultado</span>
+          <span className="text-lg font-semibold">
+            <Money value={a.pnl} signed />
+          </span>
+          <span className="text-xs text-zinc-500">
+            {a.starting_balance ? pct.format(a.pnl / a.starting_balance) : ""}
+          </span>
+        </div>
+      </div>
+      {a.payoutDays && (
+        <div className="flex items-center gap-3 text-sm">
+          <span className="shrink-0 text-xs text-zinc-500">Retiro</span>
+          <PayoutDays p={a.payoutDays} wide />
+        </div>
+      )}
+    </Link>
+  );
+}
+
 export function AccountsTable({ rows }: { rows: AccountRow[] }) {
   const cellClass = (c: Column) =>
-    `px-3 py-2 ${c.align === "right" ? "text-right" : "text-left"} ${c.wide ? "hidden sm:table-cell" : ""}`;
+    `px-3 py-2 ${c.align === "right" ? "text-right" : "text-left"} ${c.wide ? "hidden lg:table-cell" : ""}`;
   return (
-    <div className="overflow-x-auto rounded-lg border border-zinc-800">
+    <>
+    <div className="flex flex-col gap-3 md:hidden">
+      {rows.map((a) => (
+        <AccountCard key={a.id} a={a} />
+      ))}
+    </div>
+    <div className="hidden overflow-x-auto rounded-lg border border-zinc-800 md:block">
       <table className="w-full text-sm">
         <thead className="bg-zinc-900 text-xs uppercase tracking-wide text-zinc-500">
           <tr>
@@ -184,5 +240,6 @@ export function AccountsTable({ rows }: { rows: AccountRow[] }) {
         </tbody>
       </table>
     </div>
+    </>
   );
 }

@@ -25,9 +25,9 @@ function Pnl({ value }: { value: number }) {
   return <span className={`tabular-nums ${tone}`}>{formatUsd(value)}</span>;
 }
 
-function Stat({ label, children }: { label: string; children: React.ReactNode }) {
+function Stat({ label, wide = false, children }: { label: string; wide?: boolean; children: React.ReactNode }) {
   return (
-    <div className="rounded-lg border border-zinc-800 p-3">
+    <div className={`rounded-lg border border-zinc-800 p-3 ${wide ? "col-span-2 sm:col-span-1" : ""}`}>
       <p className="text-xs text-zinc-500">{label}</p>
       <p className="text-lg font-medium">{children}</p>
     </div>
@@ -132,7 +132,7 @@ async function Journal({ searchParams }: { searchParams: Promise<Search> }) {
       </div>
       <AutoSubmitForm
         key={[firm, stage, account, from, to].join("|")}
-        className="flex flex-wrap items-end gap-3 text-sm"
+        className="grid grid-cols-2 items-end gap-3 text-sm sm:flex sm:flex-wrap [&_input]:w-full [&_select]:w-full sm:[&_input]:w-auto sm:[&_select]:w-auto"
       >
         {view === "cal" && <input type="hidden" name="view" value="cal" />}
         <label className="flex flex-col gap-1">
@@ -157,7 +157,7 @@ async function Journal({ searchParams }: { searchParams: Promise<Search> }) {
             ))}
           </select>
         </label>
-        <label className="flex flex-col gap-1">
+        <label className="col-span-2 flex flex-col gap-1">
           Cuenta
           <select name="account" defaultValue={account} className={inputClass}>
             <option value="">Todas</option>
@@ -176,13 +176,13 @@ async function Journal({ searchParams }: { searchParams: Promise<Search> }) {
           Hasta
           <input type="date" name="to" defaultValue={to} className={inputClass} />
         </label>
-        <Link href={view === "cal" ? "/journal?view=cal" : "/journal"} className="py-2 text-zinc-500 hover:text-zinc-300">
+        <Link href={view === "cal" ? "/journal?view=cal" : "/journal"} className="col-span-2 py-2 text-zinc-500 hover:text-zinc-300">
           Limpiar
         </Link>
       </AutoSubmitForm>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-        <Stat label="P&L bruto">
+        <Stat label="P&L bruto" wide>
           <Pnl value={s.pnl} />
         </Stat>
         <Stat label="Trades">{s.count}</Stat>
@@ -220,7 +220,39 @@ async function Journal({ searchParams }: { searchParams: Promise<Search> }) {
               );
             })}
             {ts.length > 0 && (
-            <div className="overflow-x-auto rounded-lg border border-zinc-800">
+            <ul className="divide-y divide-zinc-800 rounded-lg border border-zinc-800 sm:hidden">
+              {ts.map((t) => {
+                const a = accountById.get(t.account_id);
+                return (
+                  <li key={t.id}>
+                    <Link href={`/journal/${t.id}`} className="flex items-center gap-3 px-3 py-2 text-sm active:bg-zinc-900">
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="flex items-center gap-2">
+                          <Badge tone={t.direction === "long" ? "emerald" : "red"}>
+                            {t.direction === "long" ? "L" : "S"}
+                          </Badge>
+                          <span className="font-medium">
+                            {t.qty} {t.contract}
+                          </span>
+                          <span className="tabular-nums text-zinc-500">{time.format(new Date(t.opened_at))}</span>
+                        </span>
+                        <span className="truncate text-xs text-zinc-500">
+                          {a?.nickname ?? a?.account_number}
+                          {t.setup ? ` · ${t.setup}` : ""}
+                        </span>
+                      </span>
+                      <span className="flex flex-col items-end">
+                        <Pnl value={t.pnl} />
+                        <span className="text-xs tabular-nums text-zinc-500">{t.points.toFixed(2)} pts</span>
+                      </span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+            )}
+            {ts.length > 0 && (
+            <div className="hidden overflow-x-auto rounded-lg border border-zinc-800 sm:block">
               <table className="w-full text-sm">
                 <thead className="text-left text-xs text-zinc-500">
                   <tr>
@@ -284,8 +316,8 @@ export default function JournalPage({ searchParams }: PageProps<"/journal">) {
   return (
     <>
       <Nav />
-      <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-6">
-        <div className="flex items-center justify-between">
+      <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-4 sm:p-6">
+        <div className="flex items-start justify-between gap-3">
           <div>
             <h1 className="text-2xl font-semibold">Journal</h1>
             <p className="text-sm text-zinc-500">
@@ -294,9 +326,10 @@ export default function JournalPage({ searchParams }: PageProps<"/journal">) {
           </div>
           <Link
             href="/journal/importar"
-            className="rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium hover:bg-emerald-500"
+            className="shrink-0 rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium hover:bg-emerald-500"
           >
-            Importar CSV
+            Importar
+            <span className="hidden sm:inline"> CSV</span>
           </Link>
         </div>
         <Suspense fallback={<p className="text-zinc-600">Cargando…</p>}>

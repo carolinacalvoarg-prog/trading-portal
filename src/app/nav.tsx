@@ -5,38 +5,44 @@ import { logout } from "./login/actions";
 
 async function UserEmail() {
   const { user } = await getUser();
-  return <span className="text-zinc-500">{user?.email}</span>;
+  return <span className="hidden text-zinc-500 md:inline">{user?.email}</span>;
 }
+
+const LINKS = [
+  { href: "/", label: "Calendario" },
+  { href: "/hoy", label: "Hoy" },
+  { href: "/journal", label: "Journal" },
+  { href: "/cuentas", label: "Cuentas" },
+  { href: "/propfirms", label: "Prop firms" },
+  { href: "/preferencias", label: "Preferencias" },
+];
 
 export function Nav() {
   return (
-    <header className="flex items-center justify-between border-b border-zinc-800 px-6 py-3">
-      <nav className="flex gap-4 text-sm">
-        <Link href="/" className="font-semibold">
+    <header className="sticky top-0 z-20 border-b border-zinc-800 bg-zinc-950/95 backdrop-blur">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 px-4 pt-2 sm:flex-nowrap sm:px-6 sm:py-2">
+        <Link href="/" className="shrink-0 text-sm font-semibold">
           Trading Portal
         </Link>
-        <Link href="/hoy" className="text-zinc-400 hover:text-zinc-100">
-          Hoy
-        </Link>
-        <Link href="/journal" className="text-zinc-400 hover:text-zinc-100">
-          Journal
-        </Link>
-        <Link href="/cuentas" className="text-zinc-400 hover:text-zinc-100">
-          Cuentas
-        </Link>
-        <Link href="/propfirms" className="text-zinc-400 hover:text-zinc-100">
-          Prop firms
-        </Link>
-        <Link href="/preferencias" className="text-zinc-400 hover:text-zinc-100">
-          Preferencias
-        </Link>
-      </nav>
-      <form action={logout} className="flex items-center gap-3 text-sm">
-        <Suspense>
-          <UserEmail />
-        </Suspense>
-        <button className="text-zinc-400 hover:text-zinc-100">Salir</button>
-      </form>
+        {/* En el celular los links bajan a una fila propia que se desliza de costado. */}
+        <nav className="order-last -mx-2 flex w-[calc(100%+1rem)] gap-1 overflow-x-auto py-2 text-sm [scrollbar-width:none] sm:order-none sm:mx-0 sm:w-auto sm:flex-1 sm:py-0">
+          {LINKS.map((l) => (
+            <Link
+              key={l.href}
+              href={l.href}
+              className="shrink-0 rounded-md px-3 py-1.5 text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100"
+            >
+              {l.label}
+            </Link>
+          ))}
+        </nav>
+        <form action={logout} className="flex items-center gap-3 text-sm">
+          <Suspense>
+            <UserEmail />
+          </Suspense>
+          <button className="text-zinc-400 hover:text-zinc-100">Salir</button>
+        </form>
+      </div>
     </header>
   );
 }

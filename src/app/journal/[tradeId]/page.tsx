@@ -90,7 +90,7 @@ export default function TradePage({ params }: PageProps<"/journal/[tradeId]">) {
   return (
     <>
       <Nav />
-      <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-6">
+      <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-4 sm:p-6">
         <Suspense fallback={<p className="text-zinc-600">Cargando…</p>}>
           <TradeDetail params={params} />
         </Suspense>
