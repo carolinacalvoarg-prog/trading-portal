@@ -54,23 +54,31 @@ function Money({ value, signed = false }: { value: number; signed?: boolean }) {
 
 function PayoutDays({ p, wide = false }: { p: DaysProgress | null; wide?: boolean }) {
   if (!p) return <span className="text-zinc-600">—</span>;
-  const ok = p.done >= p.required;
+  const daysOk = p.done >= p.required;
   const shown = Math.min(p.done, p.required);
   return (
-    <div
-      className={`flex flex-col gap-1 ${wide ? "w-full" : "w-24"}`}
-      title={`Cuenta ${p.criterion}${p.since ? ` desde el retiro del ${p.since}` : ""}.`}
-    >
-      <span className={`tabular-nums ${ok ? "text-emerald-400" : ""}`}>
-        {shown}/{p.required}
-        {ok && " ✓"}
-      </span>
-      <span className="h-1.5 overflow-hidden rounded-full bg-zinc-800">
-        <span
-          className={`block h-full rounded-full ${ok ? "bg-emerald-500" : "bg-sky-500"}`}
-          style={{ width: `${(shown / p.required) * 100}%` }}
-        />
-      </span>
+    <div className={`flex flex-col gap-1 ${wide ? "w-full" : "w-32"}`}>
+      {p.required > 0 && (
+        <>
+          <span
+            className={`tabular-nums ${daysOk ? "text-emerald-400" : ""}`}
+            title={`Cuenta ${p.criterion}${p.since ? ` desde el retiro del ${p.since}` : ""}.`}
+          >
+            {shown}/{p.required} días{daysOk && " ✓"}
+          </span>
+          <span className="h-1.5 overflow-hidden rounded-full bg-zinc-800">
+            <span
+              className={`block h-full rounded-full ${daysOk ? "bg-emerald-500" : "bg-sky-500"}`}
+              style={{ width: `${(shown / p.required) * 100}%` }}
+            />
+          </span>
+        </>
+      )}
+      {p.bufferLeft != null && (
+        <span className={`text-xs ${p.bufferLeft === 0 ? "text-emerald-400" : "text-amber-400"}`}>
+          {p.bufferLeft === 0 ? "Colchón ✓" : `Colchón: faltan ${formatUsd(p.bufferLeft)}`}
+        </span>
+      )}
     </div>
   );
 }
@@ -109,7 +117,7 @@ const COLUMNS: Column[] = [
     cell: (a) => <Badge tone={STATUS_TONE[a.status]}>{STATUS_LABEL[a.status]}</Badge>,
   },
   {
-    label: "Días p/ retiro",
+    label: "Retiro",
     cell: (a) => <PayoutDays p={a.payoutDays} />,
   },
   {
@@ -183,7 +191,7 @@ function AccountCard({ a }: { a: AccountRow }) {
       </div>
       {a.payoutDays && (
         <div className="flex items-center gap-3 text-sm">
-          <span className="shrink-0 text-xs text-zinc-500">Días p/ retiro</span>
+          <span className="shrink-0 text-xs text-zinc-500">Retiro</span>
           <PayoutDays p={a.payoutDays} wide />
         </div>
       )}
