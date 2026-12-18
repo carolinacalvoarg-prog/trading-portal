@@ -9,6 +9,7 @@ import {
 } from "@/lib/propfirms";
 import {
   accountBalance,
+  listAdjustments,
   listPayouts,
   listTrades,
   pnlByAccount,
@@ -55,10 +56,11 @@ async function Today() {
   const ids = active.map((a) => a.id);
   const funded = active.filter((a) => a.stage === "funded");
   // Mismo cálculo de saldo y días para el retiro que en Cuentas.
-  const [pnl, payouts, fundedTrades, { data: fundedRules }, { data, error }] =
+  const [pnl, payouts, adjustments, fundedTrades, { data: fundedRules }, { data, error }] =
     await Promise.all([
       pnlByAccount(ids),
       listPayouts(ids),
+      listAdjustments(ids),
       listTrades(funded.map((a) => a.id)),
       supabase
         .from("plan_rules")
@@ -96,6 +98,7 @@ async function Today() {
   }
 
   const withdrawn = sumByAccount(payouts);
+  const adjusted = sumByAccount(adjustments);
   const rulesByPlan = new Map(
     ((fundedRules ?? []) as (PayoutRules & { plan_id: string })[]).map((r) => [
       r.plan_id,
@@ -111,7 +114,7 @@ async function Today() {
   const firmById = new Map(firms.map((f) => [f.id, f]));
   const rows: TodayRow[] = active.map((a) => {
     const plan = planById.get(a.plan_id);
-    const balance = accountBalance(a, pnl, withdrawn);
+    const balance = accountBalance(a, pnl, withdrawn, adjusted);
     return {
       id: a.id,
       name: a.nickname || a.account_number,

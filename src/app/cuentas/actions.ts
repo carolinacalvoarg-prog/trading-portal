@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import type { FormState } from "@/components/action-form";
 import { isUuid, num, text } from "@/lib/form";
 import { STAGE_LABEL, STATUS_LABEL } from "@/lib/propfirms";
-import { listPayouts, pnlByAccount, sumByAccount } from "@/lib/journal";
+import { listAdjustments, listPayouts, pnlByAccount, sumByAccount } from "@/lib/journal";
 import { getUser } from "@/lib/supabase/server";
 
 const SESSION_ERROR = { error: "Sesión vencida. Volvé a ingresar." };
@@ -121,7 +121,8 @@ export async function setBalance(id: string, _prev: FormState, fd: FormData): Pr
     if (!acc) return { error: "Cuenta inválida." };
     const pnl = (await pnlByAccount([id])).get(id) ?? 0;
     const withdrawn = sumByAccount(await listPayouts([id])).get(id) ?? 0;
-    adjustment = Math.round((balance - Number(acc.starting_balance) - pnl + withdrawn) * 100) / 100;
+    const adjusted = sumByAccount(await listAdjustments([id])).get(id) ?? 0;
+    adjustment = Math.round((balance - Number(acc.starting_balance) - pnl + withdrawn - adjusted) * 100) / 100;
   }
   const { error } = await supabase.from("accounts").update({ balance_adjustment: adjustment }).eq("id", id);
   if (error) {
@@ -137,17 +138,36 @@ export async function setBalance(id: string, _prev: FormState, fd: FormData): Pr
 }
 
 /** Registra un retiro de la cuenta. */
-export async function addPayout(accountId: string, _prev: FormState, fd: FormData): Promise<FormState> {
+export async function addPayout(accountId: string, prev: FormState, fd: FormData): Promise<FormState> {
+  return addMovement("payout", accountId, prev, fd);
+}
+
+/** Registra un ajuste de saldo de la prop firm (positivo o negativo). */
+export async function addAdjustment(accountId: string, prev: FormState, fd: FormData): Promise<FormState> {
+  return addMovement("adjustment", accountId, prev, fd);
+}
+
+async function addMovement(
+  kind: "payout" | "adjustment",
+  accountId: string,
+  _prev: FormState,
+  fd: FormData,
+): Promise<FormState> {
   const { supabase, user } = await getUser();
   if (!user) return SESSION_ERROR;
   if (!isUuid(accountId)) return { error: "Cuenta inválida." };
   const paidOn = text(fd, "paid_on");
   const amount = num(fd, "amount");
-  if (!paidOn || !/^\d{4}-\d{2}-\d{2}$/.test(paidOn)) return { error: "Poné la fecha del retiro." };
-  if (amount == null || !(amount > 0)) return { error: "El monto tiene que ser mayor a 0." };
+  if (!paidOn || !/^\d{4}-\d{2}-\d{2}$/.test(paidOn)) return { error: "Poné la fecha." };
+  if (kind === "payout" && (amount == null || !(amount > 0))) {
+    return { error: "El monto tiene que ser mayor a 0." };
+  }
+  if (kind === "adjustment" && (amount == null || !Number.isFinite(amount) || amount === 0)) {
+    return { error: "Poné el monto, con signo menos si te restaron (ej. -430,02)." };
+  }
   const { error } = await supabase
     .from("payouts")
-    .insert({ account_id: accountId, paid_on: paidOn, amount, notes: text(fd, "notes") });
+    .insert({ account_id: accountId, kind, paid_on: paidOn, amount, notes: text(fd, "notes") });
   if (error) {
     return {
       error:
@@ -164,7 +184,7 @@ export async function addPayout(accountId: string, _prev: FormState, fd: FormDat
 export async function deletePayout(id: string): Promise<FormState> {
   const { supabase, user } = await getUser();
   if (!user) return SESSION_ERROR;
-  if (!isUuid(id)) return { error: "Retiro inválido." };
+  if (!isUuid(id)) return { error: "Movimiento inválido." };
   const { error } = await supabase.from("payouts").delete().eq("id", id);
   if (error) return { error: "No se pudo borrar. Probá de nuevo." };
   revalidatePath("/cuentas", "layout");

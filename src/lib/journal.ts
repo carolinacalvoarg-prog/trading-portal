@@ -105,21 +105,32 @@ export async function pnlByAccount(accountIds: string[]) {
 export type Payout = {
   id: string;
   account_id: string;
+  kind: "payout" | "adjustment";
   paid_on: string; // YYYY-MM-DD
   amount: number;
   notes: string | null;
 };
 
-/** Retiros de las cuentas, del más reciente al más viejo. Vacío si la tabla todavía no existe. */
-export async function listPayouts(accountIds: string[]): Promise<Payout[]> {
+async function listMovements(accountIds: string[], kind: Payout["kind"]): Promise<Payout[]> {
   if (accountIds.length === 0) return [];
   const { supabase } = await getUser();
   const { data } = await supabase
     .from("payouts")
-    .select("id, account_id, paid_on, amount, notes")
+    .select("id, account_id, kind, paid_on, amount, notes")
+    .eq("kind", kind)
     .in("account_id", accountIds)
     .order("paid_on", { ascending: false });
   return ((data ?? []) as Payout[]).map((p) => ({ ...p, amount: Number(p.amount) }));
+}
+
+/** Retiros de las cuentas, del más reciente al más viejo. Vacío si la tabla todavía no existe. */
+export function listPayouts(accountIds: string[]) {
+  return listMovements(accountIds, "payout");
+}
+
+/** Ajustes de saldo de la prop firm (con signo), del más reciente al más viejo. */
+export function listAdjustments(accountIds: string[]) {
+  return listMovements(accountIds, "adjustment");
 }
 
 export function sumByAccount(payouts: Payout[]) {
@@ -128,16 +139,18 @@ export function sumByAccount(payouts: Payout[]) {
   return out;
 }
 
-/** Saldo = inicial + P&L de trades + ajuste manual − retiros. */
+/** Saldo = inicial + P&L de trades + ajuste manual − retiros + ajustes de la prop firm. */
 export function accountBalance(
   a: { id: string; starting_balance: number; balance_adjustment: number },
   pnl: Map<string, number>,
   withdrawn: Map<string, number> = new Map(),
+  adjusted: Map<string, number> = new Map(),
 ) {
   return (
     Number(a.starting_balance) +
     (pnl.get(a.id) ?? 0) +
     Number(a.balance_adjustment ?? 0) -
-    (withdrawn.get(a.id) ?? 0)
+    (withdrawn.get(a.id) ?? 0) +
+    (adjusted.get(a.id) ?? 0)
   );
 }
