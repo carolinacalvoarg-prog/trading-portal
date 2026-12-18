@@ -8,8 +8,10 @@ import {
   buildTrades,
   looksLikeClosedTrades,
   looksLikeTradeList,
+  looksLikeTradesyncer,
   parseClosedTrades,
   parseTradeList,
+  parseTradesyncer,
   parseOrders,
   type Fill,
 } from "@/lib/tradovate";
@@ -50,62 +52,88 @@ export async function importOrders(_prev: ImportState, fd: FormData): Promise<Im
   const source = hasFile ? await file.text() : pasted;
   const chosenId = String(fd.get("account_id") ?? "");
 
-  // Trades ya cerrados (tabla de Wall Street Funded o CSV de trades de Volumetrica): se guardan tal cual.
+  // Trades ya cerrados (tabla de Wall Street Funded, CSV de trades de Volumetrica o de Tradesyncer):
+  // se guardan tal cual, sin rearmarlos desde órdenes.
   const tradeList = looksLikeTradeList(source);
-  if (tradeList || looksLikeClosedTrades(source)) {
-    const closed = tradeList ? parseTradeList(source) : parseClosedTrades(source, timeZone);
+  const tradesyncer = looksLikeTradesyncer(source);
+  if (tradesyncer || tradeList || looksLikeClosedTrades(source)) {
+    const closed = tradesyncer
+      ? parseTradesyncer(source, timeZone)
+      : tradeList
+        ? parseTradeList(source)
+        : parseClosedTrades(source, timeZone);
     if (closed.error) return { error: closed.error };
     const { data: accounts } = await supabase.from("accounts").select("id, account_number");
-    const numbers = [
-      ...new Set(closed.trades.map((t) => ("account_number" in t ? String(t.account_number) : "")).filter(Boolean)),
-    ];
-    let acc = (accounts ?? []).find((a) => a.id === chosenId);
-    if (chosenId && !acc) return { error: "Elegí una cuenta válida." };
-    if (!acc && numbers.length === 1) acc = (accounts ?? []).find((a) => a.account_number.trim() === numbers[0]);
-    if (!acc) {
-      return {
-        error: numbers.length
-          ? `No tenés una cuenta ${numbers.join(", ")}: creala en Cuentas o elegí la cuenta en el formulario.`
-          : "Esta tabla no dice de qué cuenta es: elegí la cuenta en el formulario.",
-      };
-    }
-    const other = numbers.find((n) => n !== acc.account_number.trim() && (accounts ?? []).some((a) => a.account_number.trim() === n));
-    if (other) return { error: `El archivo es de ${other}, no de la cuenta elegida.` };
+    const all = accounts ?? [];
+    const byNumber = new Map(all.map((a) => [a.account_number.trim(), a]));
+    const numberOf = (t: (typeof closed.trades)[number]) =>
+      "account_number" in t ? String(t.account_number).trim() : "";
+    const chosen = all.find((a) => a.id === chosenId);
+    if (chosenId && !chosen) return { error: "Elegí una cuenta válida." };
 
-    const rows = closed.trades.map((t) => {
+    // Cuenta de cada trade: la del archivo; la elegida solo si el archivo no trae cuenta.
+    const unknown = new Set<string>();
+    const groups = new Map<string, { acc: (typeof all)[number]; rows: Record<string, unknown>[] }>();
+    for (const t of closed.trades) {
+      const n = numberOf(t);
+      if (chosen && n && byNumber.has(n) && byNumber.get(n)!.id !== chosen.id) {
+        return { error: `El archivo trae trades de ${n}, no de la cuenta elegida. Elegí "Automático".` };
+      }
+      const acc = chosen ?? (n ? byNumber.get(n) : undefined);
+      if (!acc) {
+        if (n) unknown.add(n);
+        else return { error: "Esta tabla no dice de qué cuenta es: elegí la cuenta en el formulario." };
+        continue;
+      }
       const { account_number: _n, ...rest } = t as typeof t & { account_number?: string };
-      return { ...rest, account_id: acc.id };
-    });
-    const keys = rows.map((t) => t.trade_key);
-    const { data: existing } = await supabase
-      .from("trades")
-      .select("trade_key")
-      .eq("account_id", acc.id)
-      .in("trade_key", keys);
-    // Si la cuenta ya tenía trades armados desde órdenes pegadas en esas fechas, se reemplazan
-    // para no contarlos dos veces.
-    const first = rows.reduce((m, t) => (t.opened_at < m ? t.opened_at : m), rows[0].opened_at);
-    const last = rows.reduce((m, t) => (t.closed_at > m ? t.closed_at : m), rows[0].closed_at);
-    await supabase
-      .from("trades")
-      .delete()
-      .eq("account_id", acc.id)
-      .not("trade_key", "like", "t:%")
-      .not("trade_key", "like", "v:%")
-      .gte("opened_at", first)
-      .lte("closed_at", last);
-    await supabase.from("fills").delete().eq("account_id", acc.id).gte("filled_at", first).lte("filled_at", last);
-    const { error } = await supabase.from("trades").upsert(rows, { onConflict: "account_id,trade_key" });
-    if (error) return { error: "No se pudieron guardar los trades. Probá de nuevo." };
+      void _n;
+      const g = groups.get(acc.id) ?? { acc, rows: [] };
+      g.rows.push({ ...rest, account_id: acc.id });
+      groups.set(acc.id, g);
+    }
+    if (groups.size === 0) {
+      return { error: `No tenés cuentas con estos números: ${[...unknown].join(", ")}. Crealas en Cuentas.` };
+    }
+
+    let newCount = 0;
+    let total = 0;
+    for (const { acc, rows } of groups.values()) {
+      const keys = rows.map((t) => String(t.trade_key));
+      const { data: existing } = await supabase
+        .from("trades")
+        .select("trade_key")
+        .eq("account_id", acc.id)
+        .in("trade_key", keys);
+      newCount += rows.length - (existing?.length ?? 0);
+      total += rows.length;
+      // Si la cuenta ya tenía trades armados desde órdenes (Tradovate o lista pegada) en esas
+      // fechas, se reemplazan para no contarlos dos veces.
+      const opens = rows.map((t) => String(t.opened_at)).sort();
+      const closes = rows.map((t) => String(t.closed_at)).sort();
+      const first = opens[0];
+      const last = closes[closes.length - 1];
+      await supabase
+        .from("trades")
+        .delete()
+        .eq("account_id", acc.id)
+        .not("trade_key", "like", "t:%")
+        .not("trade_key", "like", "v:%")
+        .not("trade_key", "like", "s:%")
+        .gte("opened_at", first)
+        .lte("closed_at", last);
+      await supabase.from("fills").delete().eq("account_id", acc.id).gte("filled_at", first).lte("filled_at", last);
+      const { error } = await supabase.from("trades").upsert(rows, { onConflict: "account_id,trade_key" });
+      if (error) return { error: `No se pudieron guardar los trades de ${acc.account_number}. Probá de nuevo.` };
+    }
     revalidatePath("/journal", "layout");
     revalidatePath("/cuentas", "layout");
     return {
       result: {
-        fillsInFile: rows.length,
-        newFills: rows.length - (existing?.length ?? 0),
-        trades: rows.length,
-        accounts: [acc.account_number],
-        unknownAccounts: [],
+        fillsInFile: closed.trades.length,
+        newFills: newCount,
+        trades: total,
+        accounts: [...groups.values()].map((g) => g.acc.account_number),
+        unknownAccounts: [...unknown],
         openPositions: [],
       },
     };
@@ -196,9 +224,9 @@ export async function importOrders(_prev: ImportState, fd: FormData): Promise<Im
       .from("trades")
       .select("id, trade_key")
       .eq("account_id", accountId);
-    // Los trades importados ya cerrados (claves "t:" y "v:") no salen de órdenes: no se tocan.
+    // Los trades importados ya cerrados (claves "t:", "v:" y "s:") no salen de órdenes: no se tocan.
     const stale = (existing ?? [])
-      .filter((t) => !keys.has(t.trade_key) && !t.trade_key.startsWith("t:") && !t.trade_key.startsWith("v:"))
+      .filter((t) => !keys.has(t.trade_key) && !/^[tvs]:/.test(t.trade_key))
       .map((t) => t.id);
     if (stale.length) await supabase.from("trades").delete().in("id", stale);
     tradeCount += trades.length;

@@ -33,7 +33,7 @@ export function ImportForm({
         <Field label="Pegá la tabla (Volumetrica / NYS o Wall Street Funded)" help="Copiá la tabla completa desde la web, con la fila de títulos. Si tiene varias páginas, pegalas todas juntas.">
           <textarea name="pasted" rows={8} className={`${inputClass} font-mono text-xs`} placeholder="#	Símbolo	Hora de inserción	Hora de ejecución	…" />
         </Field>
-        <Field label="…o subí el CSV (Tradovate Orders o Volumetrica trades_list)">
+        <Field label="…o subí el CSV (Tradovate Orders, Tradesyncer o Volumetrica trades_list)">
           <input name="file" type="file" accept=".csv,.tsv,.txt,text/csv" className={inputClass} />
         </Field>
         <Field
