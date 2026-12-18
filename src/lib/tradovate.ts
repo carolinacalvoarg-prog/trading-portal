@@ -534,3 +534,75 @@ export function parseTradeList(text: string): {
   if (trades.length === 0) return { trades, skipped, error: "No encontré trades en el CSV." };
   return { trades, skipped };
 }
+
+/** CSV de trades exportado por Tradesyncer (una fila por trade cerrado, varias cuentas). */
+export function looksLikeTradesyncer(text: string): boolean {
+  const head = (text.replace(/^\uFEFF/, "").split(/\r?\n/, 1)[0] ?? "").toLowerCase();
+  return head.includes("trade id") && head.includes("entry time") && head.includes("exit time");
+}
+
+/**
+ * Lee el CSV de Tradesyncer. Las horas vienen en la zona horaria de quien exporta (se usa la del
+ * formulario). P&L ya es neto de comisiones.
+ */
+export function parseTradesyncer(
+  text: string,
+  timeZone: string,
+): { trades: (Trade & { account_number: string })[]; skipped: number; error?: string } {
+  const rows = parseCsv(text.replace(/^\uFEFF/, ""), detectDelimiter(text));
+  const header = (rows[0] ?? []).map((h) => h.trim().toLowerCase());
+  const col = (name: string) => header.indexOf(name);
+  const c = {
+    account: col("account"),
+    symbol: col("symbol"),
+    product: col("product"),
+    side: col("side"),
+    qty: col("quantity"),
+    entryAt: col("entry time"),
+    exitAt: col("exit time"),
+    entryPx: col("entry price"),
+    exitPx: col("exit price"),
+    pnl: col("p&l"),
+    id: col("trade id"),
+  };
+  if (Object.values(c).some((i) => i < 0)) {
+    return { trades: [], skipped: 0, error: "Al CSV de Tradesyncer le faltan columnas (Account, Side, Entry time, Exit time, P&L, Trade ID)." };
+  }
+  const trades: (Trade & { account_number: string })[] = [];
+  let skipped = 0;
+  for (const r of rows.slice(1)) {
+    if (r.every((v) => v.trim() === "")) continue;
+    const side = (r[c.side] ?? "").trim().toLowerCase();
+    const direction = side === "long" || side === "buy" ? "long" : side === "short" || side === "sell" ? "short" : null;
+    const opened = ymdToUtc(r[c.entryAt] ?? "", timeZone);
+    const closed = ymdToUtc(r[c.exitAt] ?? "", timeZone);
+    const entry = number(r[c.entryPx] ?? "");
+    const exit = number(r[c.exitPx] ?? "");
+    const qty = Math.abs(number(r[c.qty] ?? ""));
+    const pnl = number((r[c.pnl] ?? "").replace(/\$/g, ""));
+    const id = (r[c.id] ?? "").trim();
+    const account = (r[c.account] ?? "").trim();
+    if (!direction || !opened || !closed || !(entry > 0) || !(exit > 0) || !(qty > 0) || !Number.isFinite(pnl) || !id) {
+      skipped++;
+      continue;
+    }
+    const { contract, product } = splitSymbol(r[c.symbol] ?? "");
+    trades.push({
+      account_number: account,
+      trade_key: `s:${id}`,
+      contract,
+      product: (r[c.product] ?? "").trim() || product,
+      direction,
+      qty,
+      entry_price: round(entry, 6),
+      exit_price: round(exit, 6),
+      opened_at: opened,
+      closed_at: closed,
+      points: round(direction === "long" ? exit - entry : entry - exit, 6),
+      pnl: round(pnl, 2),
+      fills_count: 2,
+    });
+  }
+  if (trades.length === 0) return { trades, skipped, error: "No encontré trades en el CSV." };
+  return { trades, skipped };
+}
