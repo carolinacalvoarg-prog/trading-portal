@@ -53,9 +53,13 @@ export function JournalCalendar({
   }
 
   const paidByDay = new Map<string, number>();
+  const adjByDay = new Map<string, number>();
   for (const p of payouts) {
-    if (p.paid_on.startsWith(month)) paidByDay.set(p.paid_on, (paidByDay.get(p.paid_on) ?? 0) + p.amount);
+    if (!p.paid_on.startsWith(month)) continue;
+    const m = p.kind === "adjustment" ? adjByDay : paidByDay;
+    m.set(p.paid_on, (m.get(p.paid_on) ?? 0) + p.amount);
   }
+  const signedUsd = (n: number) => (n > 0 ? "+" : "") + formatUsd(n);
 
   const cells: (number | null)[] = [
     ...Array<null>(lead).fill(null),
@@ -108,22 +112,36 @@ export function JournalCalendar({
           const key = `${month}-${String(day).padStart(2, "0")}`;
           const stats = byDay.get(key);
           const paid = paidByDay.get(key);
-          // En el celular el retiro es un punto violeta; el monto se ve en la lista de abajo.
-          const payoutTag = paid ? (
-            <>
-              <span className="hidden rounded bg-violet-950 px-1.5 py-0.5 text-xs font-medium tabular-nums text-violet-300 lg:inline">
-                Retiro {formatUsd(paid)}
-              </span>
-              <span className="size-1.5 rounded-full bg-violet-400 lg:hidden" aria-label="Retiro" />
-            </>
-          ) : null;
+          const adj = adjByDay.get(key);
+          // En el celular retiros y ajustes son puntos de color; el monto se ve en la lista de abajo.
+          const payoutTag =
+            paid || adj ? (
+              <>
+                {paid ? (
+                  <>
+                    <span className="hidden rounded bg-violet-950 px-1.5 py-0.5 text-xs font-medium tabular-nums text-violet-300 lg:inline">
+                      Retiro {formatUsd(paid)}
+                    </span>
+                    <span className="size-1.5 rounded-full bg-violet-400 lg:hidden" aria-label="Retiro" />
+                  </>
+                ) : null}
+                {adj ? (
+                  <>
+                    <span className="hidden rounded bg-amber-950 px-1.5 py-0.5 text-xs font-medium tabular-nums text-amber-300 lg:inline">
+                      Ajuste {signedUsd(adj)}
+                    </span>
+                    <span className="size-1.5 rounded-full bg-amber-400 lg:hidden" aria-label="Ajuste de saldo" />
+                  </>
+                ) : null}
+              </>
+            ) : null;
           const base =
             "flex min-h-14 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg border p-0.5 sm:min-h-24 sm:gap-1 sm:p-2";
           if (!stats) {
             return (
               <div
                 key={key}
-                className={`${base} ${paid ? "border-violet-800" : "border-zinc-800"} text-zinc-400`}
+                className={`${base} ${paid ? "border-violet-800" : adj ? "border-amber-800" : "border-zinc-800"} text-zinc-400`}
               >
                 <span className="text-xs font-semibold sm:text-base">{day}</span>
                 {payoutTag}
@@ -154,12 +172,13 @@ export function JournalCalendar({
       </div>
       {/* Celular y tablet: lista de días operados con el detalle que no entra en la grilla. */}
       <ul className="flex flex-col gap-2 lg:hidden">
-        {[...new Set([...byDay.keys(), ...paidByDay.keys()])]
+        {[...new Set([...byDay.keys(), ...paidByDay.keys(), ...adjByDay.keys()])]
           .sort()
           .reverse()
           .map((key) => {
             const stats = byDay.get(key);
             const paid = paidByDay.get(key);
+            const adj = adjByDay.get(key);
             const label = dayName.format(new Date(`${key}T00:00:00Z`));
             const inner = (
               <>
@@ -172,6 +191,7 @@ export function JournalCalendar({
                     </span>
                   )}
                   {paid && <span className="text-violet-400">Retiro {formatUsd(paid)}</span>}
+                  {adj && <span className="text-amber-400">Ajuste {signedUsd(adj)}</span>}
                 </span>
                 {stats && (
                   <span
@@ -198,7 +218,7 @@ export function JournalCalendar({
       </ul>
       <p className="text-xs text-zinc-500">
         Días de sesión de CME. El porcentaje es la cantidad de trades ganadores del día. Los retiros
-        (en violeta) son informativos y no suman al P&L. Tocá un día para ver sus trades.
+        (violeta) y ajustes de saldo (ámbar) son informativos y no suman al P&L. Tocá un día para ver sus trades.
       </p>
     </section>
   );

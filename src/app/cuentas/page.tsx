@@ -10,7 +10,14 @@ import {
   type AccountStatus,
   type Stage,
 } from "@/lib/propfirms";
-import { accountBalance, listPayouts, listTrades, pnlByAccount, sumByAccount } from "@/lib/journal";
+import {
+  accountBalance,
+  listAdjustments,
+  listPayouts,
+  listTrades,
+  pnlByAccount,
+  sumByAccount,
+} from "@/lib/journal";
 import { payoutDaysProgress, type PayoutRules } from "@/lib/payout-progress";
 import { getUser } from "@/lib/supabase/server";
 import { Nav } from "../nav";
@@ -69,9 +76,10 @@ async function Accounts({ searchParams }: { searchParams: Promise<Search> }) {
   const ids = filtered.map((a) => a.id);
   const funded = filtered.filter((a) => a.stage === "funded");
   const { supabase } = await getUser();
-  const [pnl, payouts, fundedTrades, { data: fundedRules }] = await Promise.all([
+  const [pnl, payouts, adjustments, fundedTrades, { data: fundedRules }] = await Promise.all([
     pnlByAccount(ids),
     listPayouts(ids),
+    listAdjustments(ids),
     listTrades(funded.map((a) => a.id)),
     supabase
       .from("plan_rules")
@@ -80,6 +88,7 @@ async function Accounts({ searchParams }: { searchParams: Promise<Search> }) {
       .in("plan_id", [...new Set(funded.map((a) => a.plan_id))]),
   ]);
   const withdrawn = sumByAccount(payouts);
+  const adjusted = sumByAccount(adjustments);
   const rulesByPlan = new Map(
     ((fundedRules ?? []) as (PayoutRules & { plan_id: string })[]).map((r) => [r.plan_id, r]),
   );
@@ -162,7 +171,7 @@ async function Accounts({ searchParams }: { searchParams: Promise<Search> }) {
             filtered
               .filter((a) => planById.get(a.plan_id)?.firm_id === f.id)
               .map((a) => {
-                const balance = accountBalance(a, pnl, withdrawn);
+                const balance = accountBalance(a, pnl, withdrawn, adjusted);
                 const out = withdrawn.get(a.id) ?? 0;
                 return {
                   ...a,

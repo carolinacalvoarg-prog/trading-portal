@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { AutoSubmitForm } from "@/components/auto-submit-form";
 import { Badge, inputClass } from "@/components/fields";
-import { listPayouts, listTrades, sessionDate, summarize, type Payout, type TradeRow } from "@/lib/journal";
+import { listAdjustments, listPayouts, listTrades, sessionDate, summarize, type Payout, type TradeRow } from "@/lib/journal";
 import { getProfile } from "@/lib/profile";
 import {
   STAGE_LABEL,
@@ -73,9 +73,14 @@ async function Journal({ searchParams }: { searchParams: Promise<Search> }) {
 
   const visibleIds = visibleAccounts.map((a) => a.id);
   const inRange = (d: string) => (!from || d >= from) && (!to || d <= to);
-  const [tradesRaw, payoutsRaw] = await Promise.all([listTrades(visibleIds), listPayouts(visibleIds)]);
+  const [tradesRaw, payoutsRaw, adjustmentsRaw] = await Promise.all([
+    listTrades(visibleIds),
+    listPayouts(visibleIds),
+    listAdjustments(visibleIds),
+  ]);
   const allTrades = tradesRaw.filter((t) => inRange(sessionDate(t.closed_at)));
-  const allPayouts = payoutsRaw.filter((p) => inRange(p.paid_on));
+  // Retiros y ajustes de la prop firm: informativos, no suman al P&L.
+  const allPayouts = [...payoutsRaw, ...adjustmentsRaw].filter((p) => inRange(p.paid_on));
 
   // Mes del calendario: el pedido, o el del último trade, o el actual.
   const monthParam = str(params.month);
@@ -206,16 +211,26 @@ async function Journal({ searchParams }: { searchParams: Promise<Search> }) {
             </h2>
             {(payoutsByDay.get(day) ?? []).map((p) => {
               const a = accountById.get(p.account_id);
+              const payout = p.kind === "payout";
               return (
                 <Link
                   key={p.id}
                   href={`/cuentas/${p.account_id}`}
-                  className="flex flex-wrap items-center gap-3 rounded-lg border border-violet-800 bg-violet-950/40 px-3 py-2 text-sm hover:bg-violet-950/70"
+                  className={`flex flex-wrap items-center gap-3 rounded-lg border px-3 py-2 text-sm ${
+                    payout
+                      ? "border-violet-800 bg-violet-950/40 hover:bg-violet-950/70"
+                      : "border-amber-800 bg-amber-950/40 hover:bg-amber-950/70"
+                  }`}
                 >
-                  <span className="font-medium text-violet-300">Retiro</span>
+                  <span className={`font-medium ${payout ? "text-violet-300" : "text-amber-300"}`}>
+                    {payout ? "Retiro" : "Ajuste de saldo"}
+                  </span>
                   <span className="text-zinc-400">{a?.nickname ?? a?.account_number}</span>
                   {p.notes && <span className="text-zinc-500">{p.notes}</span>}
-                  <span className="ml-auto font-medium tabular-nums text-violet-300">{formatUsd(p.amount)}</span>
+                  <span className={`ml-auto font-medium tabular-nums ${payout ? "text-violet-300" : "text-amber-300"}`}>
+                    {!payout && p.amount > 0 ? "+" : ""}
+                    {formatUsd(p.amount)}
+                  </span>
                 </Link>
               );
             })}
