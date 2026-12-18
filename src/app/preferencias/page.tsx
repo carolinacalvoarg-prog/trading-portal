@@ -24,7 +24,7 @@ export default function PreferenciasPage() {
   return (
     <>
       <Nav />
-      <main className="mx-auto w-full max-w-xl p-6">
+      <main className="mx-auto w-full max-w-xl p-4 sm:p-6">
         <h1 className="mb-6 text-2xl font-semibold">Preferencias</h1>
         <Suspense fallback={<p className="text-zinc-600">Cargando…</p>}>
           <Form />

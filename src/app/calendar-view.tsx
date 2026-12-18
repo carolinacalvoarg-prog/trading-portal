@@ -71,7 +71,7 @@ export async function CalendarView({ searchParams }: { searchParams: Promise<Sea
     <>
       <form
         method="get"
-        className="mb-6 flex flex-wrap items-end gap-4 rounded-lg border border-zinc-800 p-4 text-sm"
+        className="mb-6 flex flex-wrap items-end gap-4 rounded-lg border border-zinc-800 p-3 text-sm sm:p-4"
       >
         <fieldset className="flex flex-wrap gap-3">
           <legend className="mb-1 text-zinc-400">Instrumentos</legend>
@@ -138,7 +138,47 @@ export async function CalendarView({ searchParams }: { searchParams: Promise<Sea
               {day.label}
               {day.key === today && " · hoy"}
             </h2>
-            <table className="w-full text-sm">
+            <ul className="divide-y divide-zinc-800 border-t border-zinc-800 text-sm sm:hidden">
+              {day.events.map((e) => {
+                const past = e.time < now;
+                const next = e.id === nextId;
+                return (
+                  <li
+                    key={e.id}
+                    className={`flex gap-3 px-1 py-2 ${past ? "text-zinc-600" : ""} ${
+                      next ? "rounded-md bg-emerald-950/40" : ""
+                    }`}
+                  >
+                    <span className="flex w-14 shrink-0 flex-col tabular-nums">
+                      {e.impact === "Holiday" ? "Todo el día" : formatTime(e.time, tz)}
+                      <span className="flex items-center gap-1 text-xs text-zinc-500">
+                        <span
+                          className={`inline-block size-2 rounded-full ${IMPACT_STYLE[e.impact] ?? "bg-zinc-700"}`}
+                          title={IMPACT_LABEL[e.impact] ?? e.impact}
+                        />
+                        {e.currency}
+                      </span>
+                    </span>
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span>
+                        {e.title}
+                        {next && (
+                          <span className="ml-2 rounded bg-emerald-700 px-1.5 text-xs text-zinc-50">próximo</span>
+                        )}
+                      </span>
+                      {(e.forecast || e.previous) && (
+                        <span className="text-xs tabular-nums text-zinc-500">
+                          {e.forecast && <>Pron. {e.forecast}</>}
+                          {e.forecast && e.previous && " · "}
+                          {e.previous && <>Ant. {e.previous}</>}
+                        </span>
+                      )}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+            <table className="hidden w-full text-sm sm:table">
               <thead className="text-left text-xs text-zinc-500">
                 <tr>
                   <th className="w-16 py-1 font-normal">Hora</th>

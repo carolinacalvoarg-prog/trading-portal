@@ -41,7 +41,7 @@ export default function PropFirmsPage() {
   return (
     <>
       <Nav />
-      <main className="mx-auto flex w-full max-w-3xl flex-col gap-8 p-6">
+      <main className="mx-auto flex w-full max-w-3xl flex-col gap-8 p-4 sm:p-6">
         <div>
           <h1 className="text-2xl font-semibold">Prop firms</h1>
           <p className="text-sm text-zinc-500">

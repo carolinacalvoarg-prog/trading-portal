@@ -32,7 +32,7 @@ function Chip({
   return (
     <Link
       href={href}
-      className={`rounded-full border px-3 py-1 text-xs ${
+      className={`shrink-0 rounded-full border px-3 py-1 text-xs ${
         active
           ? "border-emerald-600 bg-emerald-950 text-emerald-300"
           : "border-zinc-700 text-zinc-400 hover:text-zinc-100"
@@ -122,8 +122,8 @@ async function Accounts({ searchParams }: { searchParams: Promise<Search> }) {
           </ActionForm>
         </div>
       </details>
-      <div className="flex flex-col gap-2">
-        <div className="flex flex-wrap gap-2">
+      <div className="-mx-4 flex flex-col gap-2 px-4 sm:mx-0 sm:px-0">
+        <div className="flex gap-2 overflow-x-auto [scrollbar-width:none] sm:flex-wrap">
           <Chip href={url({ firm: "" })} active={!firmFilter}>
             Todas las firms
           </Chip>
@@ -133,7 +133,7 @@ async function Accounts({ searchParams }: { searchParams: Promise<Search> }) {
             </Chip>
           ))}
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex gap-2 overflow-x-auto [scrollbar-width:none] sm:flex-wrap">
           <Chip href={url({ stage: "" })} active={!stageFilter}>
             Challenge y fondeadas
           </Chip>
@@ -142,7 +142,7 @@ async function Accounts({ searchParams }: { searchParams: Promise<Search> }) {
               {STAGE_LABEL[s]}
             </Chip>
           ))}
-          <span className="mx-1 border-l border-zinc-800" />
+          <span className="mx-1 shrink-0 border-l border-zinc-800" />
           {(Object.keys(STATUS_LABEL) as AccountStatus[]).map((s) => (
             <Chip key={s} href={url({ status: s })} active={statusFilter === s}>
               {STATUS_LABEL[s]}
@@ -193,7 +193,7 @@ export default function CuentasPage({ searchParams }: PageProps<"/cuentas">) {
   return (
     <>
       <Nav />
-      <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-6">
+      <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-4 sm:p-6">
         <h1 className="text-2xl font-semibold">Cuentas</h1>
         <Suspense fallback={<p className="text-zinc-600">Cargando…</p>}>
           <Accounts searchParams={searchParams} />
