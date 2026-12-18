@@ -86,27 +86,35 @@ const COLUMNS: Column[] = [
     cell: (a) => <Badge tone={STATUS_TONE[a.status]}>{STATUS_LABEL[a.status]}</Badge>,
   },
   {
-    label: "Días p/ retiro",
+    label: "Retiro",
     cell: (a) => {
       const p = a.payoutDays;
       if (!p) return <span className="text-zinc-600">—</span>;
-      const ok = p.done >= p.required;
+      const daysOk = p.done >= p.required;
       const shown = Math.min(p.done, p.required);
       return (
-        <div
-          className="flex w-24 flex-col gap-1"
-          title={`Cuenta ${p.criterion}${p.since ? ` desde el retiro del ${p.since}` : ""}.`}
-        >
-          <span className={`tabular-nums ${ok ? "text-emerald-400" : ""}`}>
-            {shown}/{p.required}
-            {ok && " ✓"}
-          </span>
-          <span className="h-1.5 overflow-hidden rounded-full bg-zinc-800">
-            <span
-              className={`block h-full rounded-full ${ok ? "bg-emerald-500" : "bg-sky-500"}`}
-              style={{ width: `${(shown / p.required) * 100}%` }}
-            />
-          </span>
+        <div className="flex w-32 flex-col gap-1">
+          {p.required > 0 && (
+            <>
+              <span
+                className={`tabular-nums ${daysOk ? "text-emerald-400" : ""}`}
+                title={`Cuenta ${p.criterion}${p.since ? ` desde el retiro del ${p.since}` : ""}.`}
+              >
+                {shown}/{p.required} días{daysOk && " ✓"}
+              </span>
+              <span className="h-1.5 overflow-hidden rounded-full bg-zinc-800">
+                <span
+                  className={`block h-full rounded-full ${daysOk ? "bg-emerald-500" : "bg-sky-500"}`}
+                  style={{ width: `${(shown / p.required) * 100}%` }}
+                />
+              </span>
+            </>
+          )}
+          {p.bufferLeft != null && (
+            <span className={`text-xs ${p.bufferLeft === 0 ? "text-emerald-400" : "text-amber-400"}`}>
+              {p.bufferLeft === 0 ? "Colchón ✓" : `Colchón: faltan ${formatUsd(p.bufferLeft)}`}
+            </span>
+          )}
         </div>
       );
     },
