@@ -3,7 +3,14 @@
 import { useEffect, useOptimistic, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/fields";
+import type { DaysProgress } from "@/lib/payout-progress";
 import { setOperated } from "./actions";
+
+const usd = new Intl.NumberFormat("es-AR", {
+  style: "currency",
+  currency: "USD",
+  maximumFractionDigits: 0,
+});
 
 export type TodayRow = {
   id: string;
@@ -16,7 +23,38 @@ export type TodayRow = {
   done: boolean;
   /** Último día anterior a hoy en que se marcó como operada. */
   lastDay: string | null;
+  balance: number;
+  startingBalance: number;
+  /** Solo fondeadas con reglas de retiro. */
+  payoutDays: DaysProgress | null;
 };
+
+/** Saldo y, en fondeadas, días y colchón que faltan para el retiro. */
+function Stats({ r }: { r: TodayRow }) {
+  const pnl = r.balance - r.startingBalance;
+  const p = r.payoutDays;
+  const daysOk = p != null && p.done >= p.required;
+  return (
+    <span className="flex shrink-0 flex-col items-end gap-0.5 text-right text-xs">
+      <span className="text-sm font-medium tabular-nums text-zinc-100">{usd.format(r.balance)}</span>
+      <span className={`tabular-nums ${pnl > 0 ? "text-emerald-400" : pnl < 0 ? "text-red-400" : "text-zinc-500"}`}>
+        {pnl > 0 ? "+" : ""}
+        {usd.format(pnl)}
+      </span>
+      {p && p.required > 0 && (
+        <span
+          className={`tabular-nums ${daysOk ? "text-emerald-400" : "text-sky-400"}`}
+          title={`Cuenta ${p.criterion}${p.since ? ` desde el retiro del ${p.since}` : ""}.`}
+        >
+          {daysOk ? "Días para retiro ✓" : `Retiro: faltan ${p.required - p.done} días`}
+        </span>
+      )}
+      {p?.bufferLeft != null && p.bufferLeft > 0 && (
+        <span className="tabular-nums text-amber-400">Colchón: faltan {usd.format(p.bufferLeft)}</span>
+      )}
+    </span>
+  );
+}
 
 function daysBetween(from: string, to: string) {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
@@ -124,11 +162,12 @@ export function TodayChecklist({
                   {r.planName}
                   {r.name !== r.accountNumber && ` · ${r.accountNumber}`}
                 </span>
+                <span className="mt-1 flex items-center gap-2 text-xs text-zinc-500">
+                  <Badge tone={r.funded ? "emerald" : "sky"}>{r.stageLabel}</Badge>
+                  {r.done ? "Operada hoy" : lastLabel(r.lastDay, today)}
+                </span>
               </span>
-              <span className="hidden text-xs text-zinc-500 sm:block">
-                {r.done ? "Operada hoy" : lastLabel(r.lastDay, today)}
-              </span>
-              <Badge tone={r.funded ? "emerald" : "sky"}>{r.stageLabel}</Badge>
+              <Stats r={r} />
             </button>
           </li>
         ))}

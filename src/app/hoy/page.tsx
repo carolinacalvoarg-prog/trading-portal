@@ -1,7 +1,20 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { getProfile } from "@/lib/profile";
-import { STAGE_LABEL, listAccounts, listFirms, listPlans } from "@/lib/propfirms";
+import {
+  STAGE_LABEL,
+  listAccounts,
+  listFirms,
+  listPlans,
+} from "@/lib/propfirms";
+import {
+  accountBalance,
+  listPayouts,
+  listTrades,
+  pnlByAccount,
+  sumByAccount,
+} from "@/lib/journal";
+import { payoutDaysProgress, type PayoutRules } from "@/lib/payout-progress";
 import { getUser } from "@/lib/supabase/server";
 import { Nav } from "../nav";
 import { TodayChecklist, type TodayRow } from "./checklist";
@@ -39,21 +52,38 @@ async function Today() {
 
   const today = todayIn(profile.timezone);
   const { supabase } = await getUser();
-  // Últimos 60 días alcanzan para mostrar "última vez operada".
-  const { data, error } = await supabase
-    .from("account_days")
-    .select("account_id, day")
-    .in(
-      "account_id",
-      active.map((a) => a.id),
-    )
-    .gte("day", addDays(today, -60))
-    .lte("day", today)
-    .order("day", { ascending: false });
+  const ids = active.map((a) => a.id);
+  const funded = active.filter((a) => a.stage === "funded");
+  // Mismo cálculo de saldo y días para el retiro que en Cuentas.
+  const [pnl, payouts, fundedTrades, { data: fundedRules }, { data, error }] =
+    await Promise.all([
+      pnlByAccount(ids),
+      listPayouts(ids),
+      listTrades(funded.map((a) => a.id)),
+      supabase
+        .from("plan_rules")
+        .select(
+          "plan_id, min_trading_days, min_profitable_days, min_day_profit, payout_buffer",
+        )
+        .eq("stage", "funded")
+        .in("plan_id", [...new Set(funded.map((a) => a.plan_id))]),
+      // Últimos 60 días alcanzan para mostrar "última vez operada".
+      supabase
+        .from("account_days")
+        .select("account_id, day")
+        .in(
+          "account_id",
+          active.map((a) => a.id),
+        )
+        .gte("day", addDays(today, -60))
+        .lte("day", today)
+        .order("day", { ascending: false }),
+    ]);
   if (error) {
     return (
       <p className="text-red-400">
-        No se pudieron leer las marcas del día (¿falta aplicar la migración 0007?).
+        No se pudieron leer las marcas del día (¿falta aplicar la migración
+        0007?).
       </p>
     );
   }
@@ -65,10 +95,23 @@ async function Today() {
     else if (!lastDay.has(r.account_id)) lastDay.set(r.account_id, r.day);
   }
 
+  const withdrawn = sumByAccount(payouts);
+  const rulesByPlan = new Map(
+    ((fundedRules ?? []) as (PayoutRules & { plan_id: string })[]).map((r) => [
+      r.plan_id,
+      r,
+    ]),
+  );
+  // listPayouts viene ordenado del más reciente al más viejo.
+  const lastPayout = new Map<string, string>();
+  for (const p of payouts)
+    if (!lastPayout.has(p.account_id)) lastPayout.set(p.account_id, p.paid_on);
+
   const planById = new Map(plans.map((p) => [p.id, p]));
   const firmById = new Map(firms.map((f) => [f.id, f]));
   const rows: TodayRow[] = active.map((a) => {
     const plan = planById.get(a.plan_id);
+    const balance = accountBalance(a, pnl, withdrawn);
     return {
       id: a.id,
       name: a.nickname || a.account_number,
@@ -79,10 +122,29 @@ async function Today() {
       stageLabel: STAGE_LABEL[a.stage],
       done: doneToday.has(a.id),
       lastDay: lastDay.get(a.id) ?? null,
+      balance,
+      startingBalance: a.starting_balance,
+      payoutDays:
+        a.stage === "funded"
+          ? payoutDaysProgress(
+              fundedTrades.filter((t) => t.account_id === a.id),
+              rulesByPlan.get(a.plan_id),
+              lastPayout.get(a.id) ?? null,
+              balance,
+              a.starting_balance,
+            )
+          : null,
     };
   });
 
-  return <TodayChecklist key={today} today={today} timeZone={profile.timezone} rows={rows} />;
+  return (
+    <TodayChecklist
+      key={today}
+      today={today}
+      timeZone={profile.timezone}
+      rows={rows}
+    />
+  );
 }
 
 export default function HoyPage() {
