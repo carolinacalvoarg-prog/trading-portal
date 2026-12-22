@@ -3,7 +3,7 @@ import "./globals.css";
 import { THEME_SCRIPT } from "@/lib/theme";
 
 export const metadata: Metadata = {
-  title: "Trading Portal",
+  title: { template: "%s · Trading Portal", default: "Trading Portal" },
   description: "Herramientas personales de trading",
 };
 

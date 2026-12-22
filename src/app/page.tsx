@@ -1,6 +1,10 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Nav } from "./nav";
 import { CalendarView } from "./calendar-view";
+
+// La plantilla del layout raíz no se aplica a la página de su mismo segmento.
+export const metadata: Metadata = { title: { absolute: "Calendario · Trading Portal" } };
 
 export default function Home({ searchParams }: PageProps<"/">) {
   return (

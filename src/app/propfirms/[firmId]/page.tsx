@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -93,6 +94,12 @@ async function Firm({ params }: { params: Promise<{ firmId: string }> }) {
       </section>
     </>
   );
+}
+
+export async function generateMetadata({ params }: PageProps<"/propfirms/[firmId]">): Promise<Metadata> {
+  const { firmId } = await params;
+  const firm = isUuid(firmId) ? await getFirm(firmId) : null;
+  return { title: firm?.name ?? "Prop firm" };
 }
 
 export default function FirmPage({ params }: PageProps<"/propfirms/[firmId]">) {

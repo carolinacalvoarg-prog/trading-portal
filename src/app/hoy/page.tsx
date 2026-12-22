@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
 import { getProfile } from "@/lib/profile";
@@ -149,6 +150,8 @@ async function Today() {
     />
   );
 }
+
+export const metadata: Metadata = { title: "Hoy" };
 
 export default function HoyPage() {
   return (
