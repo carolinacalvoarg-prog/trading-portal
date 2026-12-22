@@ -11,6 +11,7 @@ async function UserEmail() {
 const LINKS = [
   { href: "/", label: "Calendario" },
   { href: "/hoy", label: "Hoy" },
+  { href: "/riesgo", label: "Riesgo" },
   { href: "/journal", label: "Journal" },
   { href: "/cuentas", label: "Cuentas" },
   { href: "/propfirms", label: "Prop firms" },
