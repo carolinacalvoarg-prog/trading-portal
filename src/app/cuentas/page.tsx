@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
@@ -199,6 +200,8 @@ async function Accounts({ searchParams }: { searchParams: Promise<Search> }) {
     </>
   );
 }
+
+export const metadata: Metadata = { title: "Cuentas" };
 
 export default function CuentasPage({ searchParams }: PageProps<"/cuentas">) {
   return (

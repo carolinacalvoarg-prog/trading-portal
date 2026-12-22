@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -84,6 +85,12 @@ async function TradeDetail({ params }: { params: Promise<{ tradeId: string }> })
       </ActionForm>
     </>
   );
+}
+
+export async function generateMetadata({ params }: PageProps<"/journal/[tradeId]">): Promise<Metadata> {
+  const { tradeId } = await params;
+  const trade = isUuid(tradeId) ? await getTrade(tradeId) : null;
+  return { title: trade ? `${trade.contract} ${sessionDate(trade.closed_at)}` : "Trade" };
 }
 
 export default function TradePage({ params }: PageProps<"/journal/[tradeId]">) {

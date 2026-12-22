@@ -1,5 +1,8 @@
+import type { Metadata } from "next";
 import { Nav } from "../nav";
 import { RiskCalculator } from "./risk-calculator";
+
+export const metadata: Metadata = { title: "Riesgo" };
 
 export default function RiesgoPage() {
   return (

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { getProfile } from "@/lib/profile";
 import { Nav } from "../nav";
@@ -19,6 +20,8 @@ async function Form() {
     />
   );
 }
+
+export const metadata: Metadata = { title: "Preferencias" };
 
 export default function PreferenciasPage() {
   return (

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
 import { AutoSubmitForm } from "@/components/auto-submit-form";
@@ -326,6 +327,8 @@ async function Journal({ searchParams }: { searchParams: Promise<Search> }) {
     </>
   );
 }
+
+export const metadata: Metadata = { title: "Journal" };
 
 export default function JournalPage({ searchParams }: PageProps<"/journal">) {
   return (

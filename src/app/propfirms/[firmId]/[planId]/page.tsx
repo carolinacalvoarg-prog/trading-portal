@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -127,6 +128,13 @@ async function PlanEditor({
       </div>
     </>
   );
+}
+
+export async function generateMetadata({ params }: PageProps<"/propfirms/[firmId]/[planId]">): Promise<Metadata> {
+  const { firmId, planId } = await params;
+  if (!isUuid(firmId) || !isUuid(planId)) return { title: "Plan" };
+  const [firm, data] = await Promise.all([getFirm(firmId), getPlan(planId)]);
+  return { title: firm && data ? `${data.plan.name} · ${firm.name}` : "Plan" };
 }
 
 export default function PlanPage({ params }: PageProps<"/propfirms/[firmId]/[planId]">) {

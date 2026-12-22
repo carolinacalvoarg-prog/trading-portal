@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
 import { getProfile } from "@/lib/profile";
@@ -29,6 +30,8 @@ async function Form() {
     />
   );
 }
+
+export const metadata: Metadata = { title: "Importar trades" };
 
 export default function ImportPage() {
   return (

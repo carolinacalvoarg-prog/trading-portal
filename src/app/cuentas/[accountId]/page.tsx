@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -187,6 +188,12 @@ async function AccountEditor({ params }: { params: Promise<{ accountId: string }
       </div>
     </>
   );
+}
+
+export async function generateMetadata({ params }: PageProps<"/cuentas/[accountId]">): Promise<Metadata> {
+  const { accountId } = await params;
+  const account = (await listAccounts()).find((a) => a.id === accountId);
+  return { title: account ? (account.nickname ?? account.account_number) : "Cuenta" };
 }
 
 export default function AccountPage({ params }: PageProps<"/cuentas/[accountId]">) {

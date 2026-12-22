@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
@@ -36,6 +37,8 @@ async function FirmList() {
     </ul>
   );
 }
+
+export const metadata: Metadata = { title: "Prop firms" };
 
 export default function PropFirmsPage() {
   return (
