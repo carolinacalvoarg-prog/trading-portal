@@ -48,7 +48,12 @@ export function AccountProgress({ state: s }: { state: SimState }) {
             (s.payout.missing.length > 0 ? (
               <p className="text-zinc-400">Para retirar falta: {s.payout.missing.join("; ")}.</p>
             ) : (
-              <p className="text-violet-400">Podés retirar hasta {formatUsd(s.payout.max)}.</p>
+              <p className="text-violet-400">
+                Podés retirar hasta {formatUsd(s.payout.max)}
+                {s.payout.splitPct < 100 &&
+                  ` (te quedan ${formatUsd((s.payout.max * s.payout.splitPct) / 100)}, el ${s.payout.splitPct}%)`}
+                .
+              </p>
             ))}
         </>
       )}

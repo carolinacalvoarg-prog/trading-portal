@@ -53,6 +53,7 @@ export type PlanRules = {
   payout_buffer: number | null;
   payout_min_amount: number | null;
   payout_max_amount: number | null;
+  payout_profit_pct: number | null;
   payout_frequency_days: number | null;
   profit_split_pct: number | null;
   notes: string | null;
@@ -116,6 +117,13 @@ export const RULE_FIELDS: {
   },
   { key: "payout_min_amount", label: "Retiro mínimo", unit: "usd", stages: ["funded"] },
   { key: "payout_max_amount", label: "Retiro máximo", unit: "usd", stages: ["funded"] },
+  {
+    key: "payout_profit_pct",
+    label: "Retiro máximo (% de la ganancia)",
+    unit: "pct",
+    stages: ["funded"],
+    help: "Ej. 50: con 1.300 de ganancia, hasta 650",
+  },
   { key: "payout_frequency_days", label: "Días entre retiros", unit: "int", stages: ["funded"] },
   { key: "profit_split_pct", label: "Profit split (% para vos)", unit: "pct", stages: ["funded"] },
 ];
