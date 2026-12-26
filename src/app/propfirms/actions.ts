@@ -158,7 +158,7 @@ export async function deletePlan(planId: string, firmId: string): Promise<FormSt
   if (!user) return SESSION_ERROR;
   const { error } = await supabase.from("plans").delete().eq("id", planId);
   if (error) {
-    return { error: "No se puede borrar: hay cuentas con este plan. Borralas primero." };
+    return { error: "No se puede borrar: hay cuentas (reales o del simulador) con este plan. Borralas primero." };
   }
   revalidatePath("/propfirms", "layout");
   redirect(`/propfirms/${firmId}`);
