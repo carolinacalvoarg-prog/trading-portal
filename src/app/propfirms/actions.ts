@@ -150,6 +150,7 @@ export async function savePlan(
 
   revalidatePath("/propfirms", "layout");
   revalidatePath("/cuentas", "layout");
+  revalidatePath("/simulador", "layout");
   return { ok: true };
 }
 

@@ -52,6 +52,8 @@ export type PayoutStatus = {
   /** Mayor monto que aceptan las reglas cargadas. 0 si no se puede retirar. */
   max: number;
   min: number | null;
+  /** % de cada retiro que le queda a la trader (100 si el plan no lo tiene cargado). */
+  splitPct: number;
 };
 
 export type SimState = {
@@ -191,12 +193,14 @@ function payoutStatus(
   // Nunca más que la ganancia, y el saldo que queda tiene que estar por encima del drawdown.
   const room = s.floor == null ? profit : Math.min(profit, cents(s.balance - s.floor - 0.01));
   const cap = positive(rules?.payout_max_amount);
-  const max = Math.max(0, cap == null ? room : Math.min(room, cap));
+  const profitPct = positive(rules?.payout_profit_pct);
+  const share = profitPct == null ? profit : Math.floor(profit * profitPct) / 100;
+  const max = Math.max(0, Math.min(room, share, cap ?? Infinity));
   const min = positive(rules?.payout_min_amount);
   if (max <= 0) missing.push("tener ganancia para retirar");
   else if (min != null && max < min) missing.push(`llegar al retiro mínimo de ${usd(min)}`);
 
-  return { daysDone: done, daysRequired: required, missing, max: missing.length ? 0 : max, min };
+  return { daysDone: done, daysRequired: required, missing, max: missing.length ? 0 : max, min, splitPct: n(rules?.profit_split_pct) ?? 100 };
 }
 
 /**

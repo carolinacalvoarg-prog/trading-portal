@@ -131,8 +131,7 @@ async function AccountView({ params }: { params: Promise<{ simId: string; accoun
             {split != null
               ? `Te queda el ${Number(split)}% de cada retiro.`
               : "El plan no tiene profit split cargado: se cuenta el 100% para vos."}{" "}
-            Solo se controlan las reglas cargadas como número; las que están en las notas (por ejemplo, hasta el
-            50% de la ganancia) las tenés que respetar vos.
+            Solo se controlan las reglas cargadas como número; las que están en las notas las tenés que respetar vos.
           </p>
         </section>
       )}
