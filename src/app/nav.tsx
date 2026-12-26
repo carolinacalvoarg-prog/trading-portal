@@ -12,6 +12,7 @@ const LINKS = [
   { href: "/", label: "Calendario" },
   { href: "/hoy", label: "Hoy" },
   { href: "/riesgo", label: "Riesgo" },
+  { href: "/simulador", label: "Simulador" },
   { href: "/journal", label: "Journal" },
   { href: "/cuentas", label: "Cuentas" },
   { href: "/propfirms", label: "Prop firms" },

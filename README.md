@@ -40,6 +40,8 @@ de entorno (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`).
 - `src/app/propfirms`: prop firms, sus planes y las reglas de challenge y fondeada.
 - `src/app/cuentas`: cuentas por plan, con filtros por firm, etapa y estado.
 - `src/app/riesgo`: calculadora y tabla de contratos por riesgo y SL (se guarda en el navegador).
+- `src/app/simulador`: simulador de compra de challenges, separado del journal. `src/lib/simulator.ts` calcula
+  etapa, drawdown, bloqueo diario y retiros recorriendo los movimientos (el estado no se guarda).
 - `src/app/journal`: journal con filtros por firm, etapa, cuenta y fechas; import del CSV
   "Orders" de Tradovate y notas por trade.
 - `src/lib/tradovate.ts`: parseo de órdenes (CSV de Tradovate o lista pegada de Volumetrica) y armado de trades (de posición 0 a 0), P&L por
