@@ -46,3 +46,6 @@ export function parseAmount(raw: string): number | null {
   const n = Number(s);
   return n > 0 && Number.isFinite(n) ? n : null;
 }
+
+/** El NQ se mueve de a 0,25 puntos. */
+export const TICKS_PER_POINT_NQ = 4;
