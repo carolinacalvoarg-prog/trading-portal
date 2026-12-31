@@ -60,10 +60,11 @@ export async function WallsView() {
   return (
     <>
       <Summary data={walls.data} ratio={ratio} time={(iso) => when.format(new Date(iso))} />
+      <HowToRead />
       <TradingView line={tradingViewLine(walls.data, walls.data.computedAt)} />
       <Conversion ratio={ratio} manual={manual != null} time={(iso) => when.format(new Date(iso))} />
       <Profile data={walls.data} ratio={ratio} />
-      <Help data={walls.data} />
+      <Source data={walls.data} />
     </>
   );
 }
@@ -300,29 +301,46 @@ function Profile({ data, ratio }: { data: QqqWalls; ratio: Ratio | null }) {
   );
 }
 
-function Help({ data }: { data: QqqWalls }) {
+function HowToRead() {
   return (
     <section className="flex flex-col gap-2 text-sm text-zinc-400">
-      <h2 className="font-semibold text-zinc-100">Cómo leerlo</h2>
+      <h2 className="font-semibold text-zinc-100">Cómo leer los tres niveles</h2>
       <ul className="flex list-disc flex-col gap-1 pl-5">
         <li>
-          <strong>Muro:</strong> el precio de arriba donde más pesan los calls. Suele frenar o atraer.
+          <strong>Muro (arriba):</strong> como un techo. Al precio le suele costar pasarlo, y a veces lo
+          atrae.
         </li>
         <li>
-          <strong>Suelo:</strong> el precio de abajo donde más pesan los puts. Puede hacer de soporte.
+          <strong>Suelo (abajo):</strong> como un piso. Puede frenar la caída, pero si se rompe, la baja
+          puede acelerarse.
         </li>
         <li>
-          <strong>Cambio de régimen:</strong> donde la gamma total pasa de positiva a negativa. Del
-          lado positivo el mercado tiende a ser más tranquilo.
+          <strong>Cambio:</strong> la línea que separa dos climas:
+          <ul className="mt-1 flex list-[circle] flex-col gap-1 pl-5">
+            <li>
+              <strong>Precio arriba del cambio, tranquilo:</strong> los dealers venden cuando sube y
+              compran cuando baja. Eso frena, y el precio suele ir y venir.
+            </li>
+            <li>
+              <strong>Precio abajo del cambio, nervioso:</strong> hacen lo contrario, venden cuando baja
+              y compran cuando sube. Eso empuja, y los movimientos suelen ser más largos.
+            </li>
+          </ul>
         </li>
       </ul>
-      <p className="text-xs text-zinc-500">
-        Es una estimación, no una señal de entrada: supone que los dealers compraron los calls y
-        vendieron los puts. El interés abierto cambia una vez por día
-        {data.oiDate && ` (último dato: ${dayLabel(data.oiDate)})`}. Vencimientos usados:{" "}
-        {data.expiries.map(dayLabel).join(", ")}. Datos de Alpaca, con {int.format(data.used)} series y
-        el {int.format(data.coverage * 100)}% del interés abierto.
-      </p>
     </section>
+  );
+}
+
+function Source({ data }: { data: QqqWalls }) {
+  return (
+    <p className="text-xs text-zinc-500">
+      Es una estimación, no una señal de entrada: supone que los dealers (los grandes operadores del otro
+      lado de las opciones) compraron los calls y vendieron los puts. El interés abierto cambia una vez
+      por día
+      {data.oiDate && ` (último dato: ${dayLabel(data.oiDate)})`}. Vencimientos usados:{" "}
+      {data.expiries.map(dayLabel).join(", ")}. Datos de Alpaca, con {int.format(data.used)} series y el{" "}
+      {int.format(data.coverage * 100)}% del interés abierto.
+    </p>
   );
 }
