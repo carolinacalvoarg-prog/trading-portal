@@ -6,7 +6,10 @@ import { hasAlpacaKeys, type QqqWalls } from "@/lib/alpaca";
 import { parseRatioCookie, RATIO_COOKIE, type Ratio } from "@/lib/mnq";
 import { getProfile } from "@/lib/profile";
 import { getAutoRatio, getWalls } from "@/lib/walls-data";
+import { tradingViewLine } from "@/lib/tv-line";
 import { calibrate, clearCalibration } from "./actions";
+import { CopyButton } from "./copy-button";
+import { INDICATOR } from "./indicator";
 
 const int = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0, useGrouping: "always" });
 const dec = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 2 });
@@ -57,6 +60,7 @@ export async function WallsView() {
   return (
     <>
       <Summary data={walls.data} ratio={ratio} time={(iso) => when.format(new Date(iso))} />
+      <TradingView line={tradingViewLine(walls.data, walls.data.computedAt)} />
       <Conversion ratio={ratio} manual={manual != null} time={(iso) => when.format(new Date(iso))} />
       <Profile data={walls.data} ratio={ratio} />
       <Help data={walls.data} />
@@ -116,6 +120,37 @@ function Summary({ data, ratio, time }: { data: QqqWalls; ratio: Ratio | null; t
             .map((s) => (ratio ? int.format(s * ratio.value) : dec.format(s)))
             .join(" · ")}.`}
       </p>
+    </section>
+  );
+}
+
+function TradingView({ line }: { line: string }) {
+  return (
+    <section className="flex flex-col gap-3 rounded-xl border border-zinc-800 p-4">
+      <div className="flex flex-col gap-1">
+        <h2 className="font-semibold">Verlo en TradingView</h2>
+        <p className="text-sm text-zinc-500">
+          Copiá la línea de hoy y pegala en el indicador. Dibuja los muros en MNQ, NQ, NAS100 o QQQ.
+        </p>
+      </div>
+      <code className="rounded-md bg-zinc-900 px-3 py-2 text-xs break-all">{line}</code>
+      <div className="flex flex-wrap gap-3">
+        <CopyButton text={line} label="Copiar la línea" primary />
+        <CopyButton text={INDICATOR} label="Copiar el indicador" />
+      </div>
+      <details className="text-sm">
+        <summary className="cursor-pointer text-zinc-400">Cómo instalarlo (una sola vez)</summary>
+        <ol className="mt-2 flex list-decimal flex-col gap-1 pl-5 text-zinc-400">
+          <li>Tocá «Copiar el indicador».</li>
+          <li>En TradingView, abrí el Editor de Pine, borrá lo que haya y pegá el código.</li>
+          <li>Guardalo y elegí «Añadir al gráfico».</li>
+          <li>Abrí la configuración del indicador y pegá la línea en «Línea del día».</li>
+        </ol>
+        <p className="mt-2 text-zinc-500">
+          Después, cada día cambiás solo la línea. Si es de otro día, el gráfico te avisa. Usalo en
+          gráficos de minutos u horas.
+        </p>
+      </details>
     </section>
   );
 }

@@ -46,6 +46,7 @@ Para la sección Muros, cargá también `ALPACA_API_KEY_ID` y `ALPACA_API_SECRET
 - `src/app/riesgo`: calculadora y tabla de contratos por riesgo y SL (se guarda en el navegador).
 - `src/app/muros`: muros del Nasdaq (gamma de opciones de QQQ) pasados a MNQ. `src/lib/gex.ts` hace el cálculo,
   `src/lib/alpaca.ts` trae la cadena y `src/lib/mnq.ts` la relación MNQ/QQQ (Yahoo, con ajuste manual).
+  `src/app/muros/indicator.ts` es el indicador de TradingView que dibuja la línea del día.
 - `src/app/simulador`: simulador de compra de challenges, separado del journal. `src/lib/simulator.ts` calcula
   etapa, drawdown, bloqueo diario y retiros recorriendo los movimientos (el estado no se guarda).
 - `src/app/journal`: journal con filtros por firm, etapa, cuenta y fechas; import del CSV
