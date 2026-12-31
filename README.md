@@ -29,6 +29,9 @@ Abrí http://localhost:3000 e ingresá con tu usuario.
 Importá el repo en https://vercel.com/new y cargá las mismas dos variables
 de entorno (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`).
 
+Para la sección Muros, cargá también `ALPACA_API_KEY_ID` y `ALPACA_API_SECRET_KEY`
+(gratis, de una cuenta de práctica en https://alpaca.markets).
+
 ## Estructura
 - `src/proxy.ts`: refresca la sesión y redirige a `/login` si no hay usuario.
 - `src/app/login`: formulario y server actions de login/logout.
@@ -41,6 +44,8 @@ de entorno (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`).
 - `src/app/cuentas`: cuentas por plan, con filtros por firm, etapa y estado.
 - `src/app/estrategia`: ejemplos de entradas por modelo (textos e imágenes fijos en el código).
 - `src/app/riesgo`: calculadora y tabla de contratos por riesgo y SL (se guarda en el navegador).
+- `src/app/muros`: muros del Nasdaq (gamma de opciones de QQQ) pasados a MNQ. `src/lib/gex.ts` hace el cálculo,
+  `src/lib/alpaca.ts` trae la cadena y `src/lib/mnq.ts` la relación MNQ/QQQ (Yahoo, con ajuste manual).
 - `src/app/simulador`: simulador de compra de challenges, separado del journal. `src/lib/simulator.ts` calcula
   etapa, drawdown, bloqueo diario y retiros recorriendo los movimientos (el estado no se guarda).
 - `src/app/journal`: journal con filtros por firm, etapa, cuenta y fechas; import del CSV
