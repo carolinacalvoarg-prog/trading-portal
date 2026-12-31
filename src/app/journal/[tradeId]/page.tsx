@@ -10,6 +10,7 @@ import { getProfile } from "@/lib/profile";
 import { formatUsd, listAccounts } from "@/lib/propfirms";
 import { Nav } from "../../nav";
 import { saveTradeNotes } from "../actions";
+import { WallMark } from "./wall-mark";
 
 async function TradeDetail({ params }: { params: Promise<{ tradeId: string }> }) {
   const { tradeId } = await params;
@@ -57,6 +58,10 @@ async function TradeDetail({ params }: { params: Promise<{ tradeId: string }> })
           </div>
         ))}
       </dl>
+      <WallMark
+        tradeId={trade.id}
+        initial={{ context: trade.wall_context, reacted: trade.wall_reacted }}
+      />
       <ActionForm action={saveTradeNotes.bind(null, trade.id)}>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Setup">

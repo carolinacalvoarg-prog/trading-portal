@@ -13,6 +13,7 @@ import {
   listPlans,
   type Stage,
 } from "@/lib/propfirms";
+import { WALL_CONTEXTS, wallStats } from "@/lib/wall-stats";
 import { Nav } from "../nav";
 import { JournalCalendar } from "./calendar";
 
@@ -32,6 +33,47 @@ function Stat({ label, wide = false, children }: { label: string; wide?: boolean
       <p className="text-xs text-zinc-500">{label}</p>
       <p className="text-lg font-medium">{children}</p>
     </div>
+  );
+}
+
+const WALL_LABEL = Object.fromEntries(WALL_CONTEXTS.map((c) => [c.value, c.label]));
+
+/** Resultados según hubiera o no un muro o suelo cerca. Aparece con el primer trade marcado. */
+function WallComparison({ trades }: { trades: TradeRow[] }) {
+  const stats = wallStats(trades);
+  const marked = stats.reduce((n, s) => n + s.count, 0);
+  if (marked === 0) return null;
+  return (
+    <section className="flex flex-col gap-2 rounded-lg border border-zinc-800 p-3">
+      <h2 className="text-sm font-medium">Muros y suelos</h2>
+      <table className="w-full text-sm tabular-nums">
+        <thead className="text-xs text-zinc-500">
+          <tr>
+            <th scope="col" className="py-1 text-left font-medium">Nivel cerca</th>
+            <th scope="col" className="py-1 text-right font-medium">Trades</th>
+            <th scope="col" className="py-1 text-right font-medium">Ganados</th>
+            <th scope="col" className="py-1 text-right font-medium">Pts prom.</th>
+            <th scope="col" className="py-1 text-right font-medium">Reaccionó</th>
+          </tr>
+        </thead>
+        <tbody>
+          {stats.map((s) => (
+            <tr key={s.value} className="border-t border-zinc-800">
+              <th scope="row" className="py-1.5 text-left font-normal">{s.label}</th>
+              <td className="py-1.5 text-right">{s.count}</td>
+              <td className="py-1.5 text-right">
+                {s.winRate == null ? "—" : `${Math.round(s.winRate * 100)}%`}
+              </td>
+              <td className="py-1.5 text-right">{s.avgPoints == null ? "—" : s.avgPoints.toFixed(2)}</td>
+              <td className="py-1.5 text-right">{s.answered ? `${s.reacted} de ${s.answered}` : "—"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="text-xs text-zinc-500">
+        Marcaste {marked} de {trades.length} trades. Con menos de 20 o 30, tomalo solo como una pista.
+      </p>
+    </section>
   );
 }
 
@@ -197,6 +239,8 @@ async function Journal({ searchParams }: { searchParams: Promise<Search> }) {
         <Stat label="Profit factor">{s.profitFactor == null ? "—" : s.profitFactor.toFixed(2)}</Stat>
       </div>
 
+      <WallComparison trades={trades} />
+
       {view === "cal" ? (
         <JournalCalendar trades={trades} payouts={payouts} month={month} hrefFor={hrefFor} />
       ) : days.length === 0 ? (
@@ -254,6 +298,7 @@ async function Journal({ searchParams }: { searchParams: Promise<Search> }) {
                         </span>
                         <span className="truncate text-xs text-zinc-500">
                           {a?.nickname ?? a?.account_number}
+                          {t.wall_context ? ` · Muro: ${WALL_LABEL[t.wall_context].toLowerCase()}` : ""}
                           {t.setup ? ` · ${t.setup}` : ""}
                         </span>
                       </span>
@@ -281,6 +326,7 @@ async function Journal({ searchParams }: { searchParams: Promise<Search> }) {
                     <th className="p-2 text-right">Salida</th>
                     <th className="p-2 text-right">Puntos</th>
                     <th className="p-2 text-right">P&L</th>
+                    <th className="p-2">Muro</th>
                     <th className="p-2">Setup</th>
                   </tr>
                 </thead>
@@ -307,6 +353,11 @@ async function Journal({ searchParams }: { searchParams: Promise<Search> }) {
                         <td className="p-2 text-right tabular-nums">{t.points.toFixed(2)}</td>
                         <td className="p-2 text-right">
                           <Pnl value={t.pnl} />
+                        </td>
+                        <td className="p-2 text-zinc-400">
+                          <Link href={`/journal/${t.id}`} className="hover:underline">
+                            {t.wall_context ? WALL_LABEL[t.wall_context] : "Marcar"}
+                          </Link>
                         </td>
                         <td className="p-2 text-zinc-400">
                           <Link href={`/journal/${t.id}`} className="hover:underline">

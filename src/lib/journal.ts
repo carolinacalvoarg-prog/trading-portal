@@ -1,4 +1,5 @@
 import { getUser } from "./supabase/server";
+import type { WallContext } from "./wall-stats";
 
 export type TradeRow = {
   id: string;
@@ -17,10 +18,13 @@ export type TradeRow = {
   setup: string | null;
   notes: string | null;
   rating: number | null;
+  /** Muro o suelo cerca de la entrada; null = sin marcar. */
+  wall_context: WallContext | null;
+  wall_reacted: boolean | null;
 };
 
 const COLUMNS =
-  "id, account_id, contract, product, direction, qty, entry_price, exit_price, opened_at, closed_at, points, pnl, fills_count, setup, notes, rating";
+  "id, account_id, contract, product, direction, qty, entry_price, exit_price, opened_at, closed_at, points, pnl, fills_count, setup, notes, rating, wall_context, wall_reacted";
 
 /**
  * Día de sesión de CME (lo que las prop firms cuentan como "día de trading"):

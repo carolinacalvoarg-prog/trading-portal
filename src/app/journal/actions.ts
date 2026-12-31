@@ -1,9 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { num, text } from "@/lib/form";
+import { isUuid, num, text } from "@/lib/form";
 import { getUser } from "@/lib/supabase/server";
 import { isValidTimeZone } from "@/lib/timezones";
+import { WALL_CONTEXTS, type WallContext } from "@/lib/wall-stats";
 import {
   buildTrades,
   looksLikeClosedTrades,
@@ -280,6 +281,28 @@ export async function saveTradeNotes(id: string, _prev: NoteState, fd: FormData)
   const { error } = await supabase
     .from("trades")
     .update({ setup: text(fd, "setup"), notes: text(fd, "notes"), rating })
+    .eq("id", id);
+  if (error) return { error: "No se pudo guardar. Probá de nuevo." };
+  revalidatePath("/journal", "layout");
+  return { ok: true };
+}
+
+/** Marca si había un muro o suelo cerca de la entrada y si el precio reaccionó. */
+export async function saveWallMark(
+  id: string,
+  context: WallContext | null,
+  reacted: boolean | null,
+): Promise<NoteState> {
+  const { supabase, user } = await getUser();
+  if (!user) return { error: "Sesión vencida. Volvé a ingresar." };
+  const validContext = context === null || WALL_CONTEXTS.some((c) => c.value === context);
+  if (!isUuid(id) || !validContext || (reacted !== null && typeof reacted !== "boolean")) {
+    return { error: "Datos inválidos." };
+  }
+  const near = context === "favor" || context === "contra";
+  const { error } = await supabase
+    .from("trades")
+    .update({ wall_context: context, wall_reacted: near ? reacted : null })
     .eq("id", id);
   if (error) return { error: "No se pudo guardar. Probá de nuevo." };
   revalidatePath("/journal", "layout");
