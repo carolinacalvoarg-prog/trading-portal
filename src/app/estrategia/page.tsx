@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Image, { type StaticImageData } from "next/image";
 import { Nav } from "../nav";
+import { FairPriceTimes } from "./fair-price-times";
 import aLaBaja from "./ejemplos/a-la-baja.jpg";
 import cierreSobreMaximo from "./ejemplos/cierre-sobre-maximo.jpg";
 import continuacion from "./ejemplos/continuacion.jpg";
@@ -86,7 +87,7 @@ function ExampleCard({ example }: { example: Example }) {
         />
       </a>
       <div className="flex flex-col gap-1">
-        <h3 className="font-medium">{example.title}</h3>
+        <h4 className="font-medium">{example.title}</h4>
         <ul className="text-sm text-zinc-400">
           {example.notes.map((n) => (
             <li key={n}>{n}</li>
@@ -102,14 +103,16 @@ export default function EstrategiaPage() {
     <>
       <Nav />
       <main className="mx-auto flex w-full max-w-5xl flex-col gap-10 p-4 sm:p-6">
+        <h1 className="sr-only">Estrategia</h1>
+        <FairPriceTimes />
         <div className="flex flex-col gap-1">
-          <h1 className="text-lg font-semibold">Ejemplos de entradas</h1>
+          <h2 className="text-lg font-semibold">Ejemplos de entradas</h2>
           <p className="text-sm text-zinc-500">Tocá un gráfico para verlo más grande.</p>
         </div>
         {MODELS.map((m) => (
           <section key={m.title} className="flex flex-col gap-4">
             <div className="flex flex-col gap-1">
-              <h2 className="text-lg font-semibold">{m.title}</h2>
+              <h3 className="text-lg font-semibold">{m.title}</h3>
               <p className="text-sm text-zinc-400">{m.summary}</p>
             </div>
             <ul className="grid gap-x-6 gap-y-8 md:grid-cols-2">
