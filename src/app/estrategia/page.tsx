@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Image, { type StaticImageData } from "next/image";
 import { Nav } from "../nav";
 import { FairPriceTimes } from "./fair-price-times";
+import { ProcessSummary } from "./process-summary";
 import aLaBaja from "./ejemplos/a-la-baja.jpg";
 import cierreSobreMaximo from "./ejemplos/cierre-sobre-maximo.jpg";
 import continuacion from "./ejemplos/continuacion.jpg";
@@ -105,6 +106,7 @@ export default function EstrategiaPage() {
       <main className="mx-auto flex w-full max-w-5xl flex-col gap-10 p-4 sm:p-6">
         <h1 className="sr-only">Estrategia</h1>
         <FairPriceTimes />
+        <ProcessSummary />
         <div className="flex flex-col gap-1">
           <h2 className="text-lg font-semibold">Ejemplos de entradas</h2>
           <p className="text-sm text-zinc-500">Tocá un gráfico para verlo más grande.</p>
