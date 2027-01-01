@@ -42,7 +42,7 @@ Para la sección Muros, cargá también `ALPACA_API_KEY_ID` y `ALPACA_API_SECRET
 - `src/lib/instruments.ts`: instrumentos y monedas cuyas noticias los afectan.
 - `src/app/propfirms`: prop firms, sus planes y las reglas de challenge y fondeada.
 - `src/app/cuentas`: cuentas por plan, con filtros por firm, etapa y estado.
-- `src/app/estrategia`: ejemplos de entradas por modelo (textos e imágenes fijos en el código).
+- `src/app/estrategia`: horarios del precio justo (hora de Nueva York y la de tus preferencias), resumen del proceso por fase y ejemplos de entradas por modelo (textos e imágenes fijos en el código).
 - `src/app/riesgo`: calculadora y tabla de contratos por riesgo y SL (se guarda en el navegador).
 - `src/app/muros`: muros del Nasdaq (gamma de opciones de QQQ) pasados a MNQ. `src/lib/gex.ts` hace el cálculo,
   `src/lib/alpaca.ts` trae la cadena y `src/lib/mnq.ts` la relación MNQ/QQQ (Yahoo, con ajuste manual).
